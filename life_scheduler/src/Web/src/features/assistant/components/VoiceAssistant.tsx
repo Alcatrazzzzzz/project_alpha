@@ -1,6 +1,13 @@
 import { Mic, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { isEditableTarget, isShortcutKey, matchesShortcut } from '../../settings/shortcut'
+import {
+  isEditableTarget,
+  isMouseShortcutKey,
+  isShortcutKey,
+  matchesMouseShortcut,
+  matchesShortcut,
+  shortcutKey,
+} from '../../settings/shortcut'
 import type { VoiceShortcutSetting } from '../../settings/api'
 import { useVoiceShortcut } from '../../settings/queries'
 import type { AssistantResponse } from '../api'
@@ -244,16 +251,8 @@ export function VoiceAssistant() {
       }
     }
 
-    function onKeyDown(event: globalThis.KeyboardEvent) {
-      const config = shortcutRef.current
-
-      if (!config || event.repeat) return
-      if (document.querySelector('dialog[open]')) return
-      if (isEditableTarget(event.target)) return
-      if (!matchesShortcut(event, config.combo)) return
-
+    function activate(config: VoiceShortcutSetting) {
       const phase = phaseRef.current
-      event.preventDefault()
 
       if (config.mode === 'toggle') {
         if (phase === 'recording') {
@@ -283,6 +282,21 @@ export function VoiceAssistant() {
       }, config.holdDelayMs)
     }
 
+    function isBlockedTarget(target: EventTarget | null): boolean {
+      return Boolean(document.querySelector('dialog[open]')) || isEditableTarget(target)
+    }
+
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      const config = shortcutRef.current
+
+      if (!config || event.repeat) return
+      if (!matchesShortcut(event, config.combo)) return
+      if (isBlockedTarget(event.target)) return
+
+      event.preventDefault()
+      activate(config)
+    }
+
     function onKeyUp(event: globalThis.KeyboardEvent) {
       const config = shortcutRef.current
 
@@ -293,17 +307,58 @@ export function VoiceAssistant() {
       releaseHold()
     }
 
+    function onMouseDown(event: globalThis.MouseEvent) {
+      const config = shortcutRef.current
+
+      if (!config || !matchesMouseShortcut(event, config.combo)) return
+
+      // Гасим автоскролл средней кнопки и контекстное меню правой.
+      event.preventDefault()
+
+      if (isBlockedTarget(event.target)) return
+
+      activate(config)
+    }
+
+    function onMouseUp(event: globalThis.MouseEvent) {
+      const config = shortcutRef.current
+
+      if (!config) return
+      if (!isMouseShortcutKey(event, config.combo)) return
+
+      // Chrome/Edge навигируют историей по боковым кнопкам на mouseup.
+      event.preventDefault()
+
+      if (config.mode !== 'hold' || !holdPressedRef.current) return
+
+      releaseHold()
+    }
+
+    function onContextMenu(event: globalThis.MouseEvent) {
+      const config = shortcutRef.current
+
+      if (config && shortcutKey(config.combo) === 'MouseRight') {
+        event.preventDefault()
+      }
+    }
+
     function onBlur() {
       releaseHold()
     }
 
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('contextmenu', onContextMenu)
     window.addEventListener('blur', onBlur)
 
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('contextmenu', onContextMenu)
       window.removeEventListener('blur', onBlur)
       clearHoldTimer()
     }

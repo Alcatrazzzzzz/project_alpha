@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Modal } from '../../components/ui/Modal'
 import { SelectField, type SelectOption } from '../../components/ui/SelectField'
 import {
@@ -7,7 +7,7 @@ import {
   type VoiceShortcutSetting,
 } from './api'
 import { useUpdateVoiceShortcut, useVoiceShortcut } from './queries'
-import { formatShortcut } from './shortcut'
+import { formatMouseShortcut, formatShortcut, formatShortcutLabel } from './shortcut'
 import './settings.css'
 
 const MODE_OPTIONS: SelectOption<ShortcutMode>[] = [
@@ -68,6 +68,38 @@ function SettingsForm({ initial, onClose }: SettingsFormProps) {
   const delay = Number(holdDelay)
   const delayValid =
     Number.isInteger(delay) && delay >= MIN_HOLD_DELAY_MS && delay <= MAX_HOLD_DELAY_MS
+
+  useEffect(() => {
+    if (!capturing) return
+
+    function onMouseDown(event: globalThis.MouseEvent) {
+      const next = formatMouseShortcut(event)
+      if (next === null) return
+
+      event.preventDefault()
+      event.stopPropagation()
+      setCombo(next)
+      setCapturing(false)
+      setError(null)
+    }
+
+    // Chrome/Edge выполняют навигацию по боковым кнопкам на mouseup,
+    // а контекстное меню — на contextmenu; подавляем, пока идёт захват.
+    function blockDefaults(event: globalThis.MouseEvent) {
+      if (event.type === 'mouseup' && event.button === 0) return
+      event.preventDefault()
+    }
+
+    document.addEventListener('mousedown', onMouseDown, true)
+    document.addEventListener('mouseup', blockDefaults, true)
+    document.addEventListener('contextmenu', blockDefaults, true)
+
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown, true)
+      document.removeEventListener('mouseup', blockDefaults, true)
+      document.removeEventListener('contextmenu', blockDefaults, true)
+    }
+  }, [capturing])
 
   function handleCaptureKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (!capturing) return
@@ -134,12 +166,12 @@ function SettingsForm({ initial, onClose }: SettingsFormProps) {
           onKeyDown={handleCaptureKeyDown}
           onBlur={() => setCapturing(false)}
         >
-          {capturing ? 'Нажмите комбинацию…' : combo}
+          {capturing ? 'Нажмите комбинацию…' : formatShortcutLabel(combo)}
         </button>
         <p className="settings-hint">
           {capturing
-            ? 'Нажмите клавиши вместе. Escape — отмена.'
-            : 'Кликните, чтобы изменить. Нужен хотя бы один модификатор: Ctrl, Alt, Shift или Meta.'}
+            ? 'Нажмите клавиши вместе или кнопку мыши. Escape — отмена.'
+            : 'Кликните, чтобы изменить. Клавиши — с модификатором (Ctrl, Alt, Shift, Meta), кнопки мыши — средняя, правая или боковая.'}
         </p>
       </div>
 

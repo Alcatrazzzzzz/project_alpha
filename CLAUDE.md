@@ -64,4 +64,6 @@
 - Store session data files only in docs/sessions, never in the web folder or repo root.
 - Always use relative paths instead of absolute paths in this project.
 - Always sanitize session logs in docs/sessions: strip absolute paths, usernames, temp dirs and other private/machine-specific info.
+- After completing an ADR, also update the README accordingly.
+- Always clean up ports: stop any dev/API/test servers you started (including child processes) and verify with `netstat` that the ports are free before finishing.
 <!-- end claude-reflect -->

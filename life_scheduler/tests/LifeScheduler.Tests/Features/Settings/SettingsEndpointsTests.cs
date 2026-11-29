@@ -57,6 +57,40 @@ public sealed class SettingsEndpointsTests
     }
 
     [Fact]
+    public async Task UpdateVoiceShortcut_WithMouseButton_NormalizesWithoutModifier()
+    {
+        using var factory = new ScheduleApiFactory();
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+
+        var request = new UpdateVoiceShortcutRequest("mouseback", ShortcutMode.Hold, 350);
+
+        var response = await client.PutAsJsonAsync("/api/settings/voice-shortcut", request, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var saved = await response.Content.ReadFromJsonAsync<VoiceShortcutSetting>(JsonOptions);
+        Assert.NotNull(saved);
+        Assert.Equal("MouseBack", saved.Combo);
+    }
+
+    [Fact]
+    public async Task UpdateVoiceShortcut_WithModifiedMouseButton_KeepsModifierOrder()
+    {
+        using var factory = new ScheduleApiFactory();
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+
+        var request = new UpdateVoiceShortcutRequest("Shift+Ctrl+mousemiddle", ShortcutMode.Toggle, 350);
+
+        var response = await client.PutAsJsonAsync("/api/settings/voice-shortcut", request, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var saved = await response.Content.ReadFromJsonAsync<VoiceShortcutSetting>(JsonOptions);
+        Assert.NotNull(saved);
+        Assert.Equal("Ctrl+Shift+MouseMiddle", saved.Combo);
+    }
+
+    [Fact]
     public async Task UpdateVoiceShortcut_Repeated_CreatesSingleRow()
     {
         using var factory = new ScheduleApiFactory();

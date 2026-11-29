@@ -34,6 +34,18 @@ public static class ShortcutCombo
         ["arrowdown"] = "ArrowDown",
         ["arrowleft"] = "ArrowLeft",
         ["arrowright"] = "ArrowRight",
+        ["mousemiddle"] = "MouseMiddle",
+        ["mouseright"] = "MouseRight",
+        ["mouseback"] = "MouseBack",
+        ["mouseforward"] = "MouseForward",
+    };
+
+    private static readonly HashSet<string> MouseKeys = new(StringComparer.Ordinal)
+    {
+        "MouseMiddle",
+        "MouseRight",
+        "MouseBack",
+        "MouseForward",
     };
 
     public static bool TryNormalize(string? raw, out string normalized, out string? error)
@@ -81,7 +93,8 @@ public static class ShortcutCombo
             key = NormalizeKey(token);
         }
 
-        if (modifiers.Count == 0)
+        // Кнопки мыши не конфликтуют с набором текста, поэтому модификатор для них не нужен.
+        if (modifiers.Count == 0 && (key is null || !MouseKeys.Contains(key)))
         {
             error = "Добавьте хотя бы один модификатор: Ctrl, Alt, Shift или Meta.";
             return false;
