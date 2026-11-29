@@ -19,6 +19,7 @@ public static class GetSchedule
     public sealed record Response(
         Guid Id,
         string Title,
+        string? Icon,
         DateOnly Date,
         DateOnly Today,
         TimeOnly? Start,
@@ -54,6 +55,7 @@ public static class GetSchedule
             {
                 e.Id,
                 e.Title,
+                e.Icon,
                 e.Date,
                 e.Start,
                 e.End,
@@ -133,6 +135,7 @@ public static class GetSchedule
         var response = new Response(
             entry.Id,
             entry.Title,
+            entry.Icon,
             entry.Date,
             today,
             entry.Start,

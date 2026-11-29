@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { DateField } from '../../../components/ui/DateField'
 import { HabitExtraFields } from '../../../components/ui/HabitExtraFields'
+import { IconPicker } from '../../../components/ui/IconPicker'
 import { Modal } from '../../../components/ui/Modal'
 import { SelectField, type SelectOption } from '../../../components/ui/SelectField'
 import { TimeField } from '../../../components/ui/TimeField'
@@ -38,6 +39,7 @@ interface FormState {
   reward: string
   stackAfterId: string
   notes: string
+  icon: string | null
 }
 
 interface EditScheduleDialogProps {
@@ -57,6 +59,7 @@ function formFromDetail(detail: ScheduleDetail): FormState {
     reward: detail.reward ?? '',
     stackAfterId: detail.stackAfterId ?? '',
     notes: detail.notes ?? '',
+    icon: detail.icon ?? null,
   }
 }
 
@@ -113,6 +116,7 @@ export function EditScheduleDialog({ detail, onClose }: EditScheduleDialogProps)
           reward: form.kind === 'habit' && form.reward.trim() ? form.reward.trim() : null,
           stackAfterId:
             form.kind === 'habit' && form.stackAfterId ? form.stackAfterId : null,
+          icon: form.icon,
         },
       })
       onClose()
@@ -140,6 +144,14 @@ export function EditScheduleDialog({ detail, onClose }: EditScheduleDialogProps)
             value={form.kind}
             options={KIND_OPTIONS}
             onChange={updateKind}
+          />
+
+          <IconPicker
+            label="Иконка"
+            value={form.icon}
+            kind={form.kind}
+            onChange={(value) => update('icon', value)}
+            disabled={updateSchedule.isPending}
           />
 
           <DateField

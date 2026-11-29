@@ -14,13 +14,15 @@ public sealed record CreateScheduleRequest(
     ScheduleRecurrence Recurrence = ScheduleRecurrence.None,
     ScheduleKind Kind = ScheduleKind.Event,
     string? Reward = null,
-    Guid? StackAfterId = null);
+    Guid? StackAfterId = null,
+    string? Icon = null);
 
 public static class CreateSchedule
 {
     public sealed record Response(
         Guid Id,
         string Title,
+        string? Icon,
         DateOnly Date,
         TimeOnly? Start,
         TimeOnly? End,
@@ -46,6 +48,8 @@ public static class CreateSchedule
         if (string.IsNullOrWhiteSpace(request.Title))
             errors[nameof(request.Title)] = ["Title обязателен."];
 
+        IconRules.Validate(request.Icon, errors);
+
         if ((request.Start is null) != (request.End is null))
             errors[nameof(request.End)] = ["Укажите и Start, и End — либо оставьте оба пустыми."];
         else if (request.Start is { } start && request.End is { } end && end <= start)
@@ -68,6 +72,7 @@ public static class CreateSchedule
         {
             Id = Guid.NewGuid(),
             Title = request.Title.Trim(),
+            Icon = IconRules.Normalize(request.Icon),
             Kind = request.Kind,
             Date = request.Date,
             Start = request.Start,
@@ -87,6 +92,7 @@ public static class CreateSchedule
         var response = new Response(
             entry.Id,
             entry.Title,
+            entry.Icon,
             entry.Date,
             entry.Start,
             entry.End,

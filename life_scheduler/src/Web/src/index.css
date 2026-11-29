@@ -184,6 +184,17 @@ p {
   margin: 0;
 }
 
+/* Иконка записи в чипах, списках и карточках */
+.entry-icon {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.month-chip .entry-icon,
+.week-chip .entry-icon {
+  align-self: center;
+}
+
 a {
   color: inherit;
   text-decoration: none;
@@ -548,6 +559,17 @@ a {
   font-size: 20px;
   line-height: 1.3;
   font-weight: var(--font-weight-control);
+}
+
+.modal__title-with-icon {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.modal__title-icon {
+  flex: none;
+  color: var(--color-text-secondary);
 }
 
 .modal__close {

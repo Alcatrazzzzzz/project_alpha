@@ -9,6 +9,7 @@ public sealed class ScheduleEntryConfiguration : IEntityTypeConfiguration<Schedu
     {
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Title).IsRequired().HasMaxLength(200);
+        builder.Property(e => e.Icon).HasMaxLength(64);
         builder.Property(e => e.Notes).HasMaxLength(2000);
         builder.Property(e => e.Reward).HasMaxLength(200);
         builder

@@ -6,6 +6,7 @@ import { formatFileSize } from '../format'
 import { useAddAttachments, useCreateSchedule, useHabitOptions } from '../queries'
 import { DateField } from '../../../components/ui/DateField'
 import { HabitExtraFields } from '../../../components/ui/HabitExtraFields'
+import { IconPicker } from '../../../components/ui/IconPicker'
 import { SelectField, type SelectOption } from '../../../components/ui/SelectField'
 import { TimeField } from '../../../components/ui/TimeField'
 import { Modal } from '../../../components/ui/Modal'
@@ -43,6 +44,7 @@ interface FormState {
   kind: ScheduleKind
   reward: string
   stackAfterId: string
+  icon: string | null
 }
 
 interface CreateScheduleDialogProps {
@@ -62,6 +64,7 @@ function formFromDraft(draft: CreateDraft): FormState {
     kind: 'event',
     reward: '',
     stackAfterId: '',
+    icon: null,
   }
 }
 
@@ -158,6 +161,7 @@ export function CreateScheduleDialog({ draft, onClose }: CreateScheduleDialogPro
           reward: form.kind === 'habit' && form.reward.trim() ? form.reward.trim() : null,
           stackAfterId:
             form.kind === 'habit' && form.stackAfterId ? form.stackAfterId : null,
+          icon: form.icon,
         })
 
         scheduleId = created.id
@@ -197,6 +201,14 @@ export function CreateScheduleDialog({ draft, onClose }: CreateScheduleDialogPro
             value={form.kind}
             options={KIND_OPTIONS}
             onChange={updateKind}
+          />
+
+          <IconPicker
+            label="Иконка"
+            value={form.icon}
+            kind={form.kind}
+            onChange={(value) => update('icon', value)}
+            disabled={locked}
           />
 
           <DateField

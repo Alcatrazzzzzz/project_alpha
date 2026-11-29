@@ -103,6 +103,10 @@ namespace LifeScheduler.Api.Shared.Data.Migrations
                     b.Property<TimeOnly?>("End")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Icon")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

@@ -6,6 +6,7 @@ function entry(overrides: Partial<ScheduleEntry> = {}): ScheduleEntry {
   return {
     id: 'entry',
     title: 'Запись',
+    icon: null,
     date: '2026-11-20',
     start: null,
     end: null,

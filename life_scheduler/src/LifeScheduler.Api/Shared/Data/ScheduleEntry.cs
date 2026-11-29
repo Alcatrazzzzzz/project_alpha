@@ -24,6 +24,8 @@ public sealed class ScheduleEntry
 {
     public Guid Id { get; init; }
     public required string Title { get; set; }
+    // Имя иконки из набора веба (например, "dumbbell"). null — показать иконку по типу записи.
+    public string? Icon { get; set; }
     // Event — обычная запись, Task — разовая задача с отметкой выполнения,
     // Habit — повторяющаяся задача с отметками по дням.
     public ScheduleKind Kind { get; set; }

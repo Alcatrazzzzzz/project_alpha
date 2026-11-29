@@ -1,4 +1,5 @@
 import { Repeat } from 'lucide-react'
+import { EntryIcon } from '../../../components/ui/EntryIcon'
 import { StreakBadge } from '../../../components/ui/StreakBadge'
 import type { ScheduleEntry } from '../api'
 import {
@@ -69,6 +70,7 @@ export function MonthView({ anchor, days, entries, now, onCreateAt, onEntryClick
                       key={`${entry.id}-${entry.date}`}
                       onClick={() => onEntryClick(entry)}
                     >
+                      <EntryIcon icon={entry.icon} kind={entry.kind} />
                       {entry.start && (
                         <span className="month-chip__time">{entry.start.slice(0, 5)}</span>
                       )}

@@ -14,7 +14,8 @@ public sealed record UpdateScheduleRequest(
     ScheduleRecurrence Recurrence = ScheduleRecurrence.None,
     ScheduleKind Kind = ScheduleKind.Event,
     string? Reward = null,
-    Guid? StackAfterId = null);
+    Guid? StackAfterId = null,
+    string? Icon = null);
 
 public static class UpdateSchedule
 {
@@ -32,6 +33,8 @@ public static class UpdateSchedule
 
         if (string.IsNullOrWhiteSpace(request.Title))
             errors[nameof(request.Title)] = ["Title обязателен."];
+
+        IconRules.Validate(request.Icon, errors);
 
         if ((request.Start is null) != (request.End is null))
             errors[nameof(request.End)] = ["Укажите и Start, и End — либо оставьте оба пустыми."];
@@ -72,6 +75,7 @@ public static class UpdateSchedule
         var oldRecurrence = entry.Recurrence;
 
         entry.Title = request.Title.Trim();
+        entry.Icon = IconRules.Normalize(request.Icon);
         entry.Kind = request.Kind;
         entry.Date = request.Date;
         entry.Start = request.Start;

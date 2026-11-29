@@ -2,7 +2,7 @@ import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
 interface ModalProps {
-  title: string
+  title: ReactNode
   onClose: () => void
   className?: string
   children: ReactNode

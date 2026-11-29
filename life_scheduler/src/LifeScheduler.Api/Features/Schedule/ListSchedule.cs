@@ -10,6 +10,7 @@ public static class ListSchedule
     public sealed record Response(
         Guid Id,
         string Title,
+        string? Icon,
         DateOnly Date,
         TimeOnly? Start,
         TimeOnly? End,
@@ -44,6 +45,7 @@ public static class ListSchedule
             .Select(e => new Response(
                 e.Id,
                 e.Title,
+                e.Icon,
                 e.Date,
                 e.Start,
                 e.End,
@@ -100,6 +102,7 @@ public static class ListSchedule
             .Select(e => new Response(
                 e.Id,
                 e.Title,
+                e.Icon,
                 e.Date,
                 e.Start,
                 e.End,

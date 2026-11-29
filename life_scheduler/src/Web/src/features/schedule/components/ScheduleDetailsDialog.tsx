@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react'
 import { Download, FileImage, FileText, Flame, Paperclip, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { attachmentDownloadUrl } from '../api'
+import { EntryIcon } from '../../../components/ui/EntryIcon'
 import type { HabitDay, ScheduleEntry, ScheduleKind, ScheduleRecurrence } from '../api'
 import { attachmentPreviewKind } from '../attachmentPreview'
 import { MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES } from '../attachmentLimits'
@@ -134,7 +135,20 @@ export function ScheduleDetailsDialog({ entry, onClose }: ScheduleDetailsDialogP
 
   return (
     <>
-      <Modal title={entry.title} onClose={onClose}>
+      <Modal
+        title={
+          <span className="modal__title-with-icon">
+            <EntryIcon
+              icon={entry.icon}
+              kind={entry.kind}
+              size={18}
+              className="modal__title-icon"
+            />
+            {entry.title}
+          </span>
+        }
+        onClose={onClose}
+      >
         <div className="entry-details">
           <dl className="entry-details__meta">
             <div>

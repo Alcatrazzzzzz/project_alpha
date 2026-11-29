@@ -11,6 +11,7 @@ export interface HabitDayStatus {
 export interface HabitSummary {
   id: string
   title: string
+  icon: string | null
   date: string
   start: string | null
   end: string | null
@@ -45,6 +46,7 @@ export interface HabitInput {
   recurrence: HabitRecurrence
   reward?: string | null
   stackAfterId?: string | null
+  icon?: string | null
 }
 
 export async function listHabits(days = 91): Promise<HabitsResponse> {

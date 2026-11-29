@@ -435,8 +435,15 @@
 }
 
 .week-event__title {
-  overflow: hidden;
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
   font-weight: var(--font-weight-control);
+}
+
+.week-event__title-text {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

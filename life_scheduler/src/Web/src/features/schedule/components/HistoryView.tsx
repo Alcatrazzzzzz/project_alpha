@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Paperclip, X } from 'lucide-react'
+import { EntryIcon } from '../../../components/ui/EntryIcon'
 import type { HistoryFilters, ScheduleEntry, ScheduleKind, ScheduleResult } from '../api'
 import {
   formatFullDate,
@@ -112,6 +113,7 @@ export function HistoryView({ onEntryClick }: HistoryViewProps) {
                 <span className="history-row__time">
                   {formatTimeRange(entry.start, entry.end)}
                 </span>
+                <EntryIcon icon={entry.icon} kind={entry.kind} size={14} />
                 <span className="history-row__title">{entry.title}</span>
                 {entry.result === 'completed' && (
                   <span className="history-row__result history-row__result--completed">

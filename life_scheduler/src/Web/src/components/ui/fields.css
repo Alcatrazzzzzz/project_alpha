@@ -413,6 +413,53 @@
   color: var(--color-text-secondary);
 }
 
+/* Выбор иконки */
+
+.icon-picker {
+  display: grid;
+  grid-template-columns: repeat(8, 32px);
+  gap: 2px;
+  max-height: 260px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.icon-picker__option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font: inherit;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control-sm);
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard);
+}
+
+.icon-picker__option:hover {
+  color: var(--color-text);
+  background: var(--color-surface-input);
+}
+
+.icon-picker__option[aria-selected='true'] {
+  color: var(--color-inverse-text);
+  background: var(--color-inverse-bg);
+}
+
+.icon-picker__default {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  width: auto;
+  padding: 0 var(--space-2);
+  font-size: var(--font-meta-size);
+}
+
 .habit-extras {
   display: flex;
   flex-direction: column;
@@ -471,8 +518,8 @@
   .date-picker__day,
   .time-picker__option,
   .select-option,
+  .icon-picker__option,
   .picker-icon-button,
   .picker-link {
     transition: none;
-  }
-}
+  }}

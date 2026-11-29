@@ -15,6 +15,8 @@ export interface ScheduleAttachment {
 export interface ScheduleEntry {
   id: string
   title: string
+  // Имя иконки из набора веба; null — иконка по типу записи.
+  icon: string | null
   date: string
   start: string | null
   end: string | null
@@ -83,6 +85,7 @@ export interface CreateScheduleInput {
   kind: ScheduleKind
   reward?: string | null
   stackAfterId?: string | null
+  icon?: string | null
 }
 
 export interface UpdateScheduleInput {
@@ -95,6 +98,7 @@ export interface UpdateScheduleInput {
   kind: ScheduleKind
   reward?: string | null
   stackAfterId?: string | null
+  icon?: string | null
 }
 
 export async function listSchedules(from?: string, to?: string): Promise<ScheduleEntry[]> {

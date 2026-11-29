@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Repeat, Sun } from 'lucide-react'
+import { EntryIcon } from '../../../components/ui/EntryIcon'
 import { StreakBadge } from '../../../components/ui/StreakBadge'
 import type { ScheduleEntry } from '../api'
 import {
@@ -104,6 +105,7 @@ export function WeekView({ days, entries, now, onCreateAt, onEntryClick }: WeekV
                         key={`${entry.id}-${entry.date}`}
                         onClick={() => onEntryClick(entry)}
                       >
+                        <EntryIcon icon={entry.icon} kind={entry.kind} />
                         <span className="week-chip__title">{entry.title}</span>
                         <EntryMark result={entry.result} past={past} />
                         {entry.kind === 'habit' && entry.streak ? (
@@ -206,7 +208,10 @@ export function WeekView({ days, entries, now, onCreateAt, onEntryClick }: WeekV
                         />
                       )}
                     </span>
-                    <span className="week-event__title">{entry.title}</span>
+                    <span className="week-event__title">
+                      <EntryIcon icon={entry.icon} kind={entry.kind} />
+                      <span className="week-event__title-text">{entry.title}</span>
+                    </span>
                   </button>
                 )
               })}

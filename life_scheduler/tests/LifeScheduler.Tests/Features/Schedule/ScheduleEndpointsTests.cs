@@ -47,6 +47,104 @@ public sealed class ScheduleEndpointsTests
     }
 
     [Fact]
+    public async Task CreateSchedule_WithIcon_PersistsIcon()
+    {
+        using var factory = new ScheduleApiFactory();
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+
+        var request = new CreateScheduleRequest(
+            "Тренировка",
+            new DateOnly(2026, 11, 20),
+            null,
+            null,
+            null,
+            Icon: "dumbbell");
+
+        var response = await client.PostAsJsonAsync("/api/schedules", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<CreateSchedule.Response>(JsonOptions);
+        Assert.NotNull(created);
+        Assert.Equal("dumbbell", created.Icon);
+
+        var detail = await client.GetFromJsonAsync<GetSchedule.Response>(
+            $"/api/schedules/{created.Id}", JsonOptions);
+        Assert.NotNull(detail);
+        Assert.Equal("dumbbell", detail.Icon);
+    }
+
+    [Fact]
+    public async Task CreateSchedule_WithoutIcon_ReturnsNullIcon()
+    {
+        using var factory = new ScheduleApiFactory();
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+
+        var request = new CreateScheduleRequest(
+            "Разобрать почту",
+            new DateOnly(2026, 11, 20),
+            null,
+            null,
+            null);
+
+        var response = await client.PostAsJsonAsync("/api/schedules", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<CreateSchedule.Response>(JsonOptions);
+        Assert.NotNull(created);
+        Assert.Null(created.Icon);
+    }
+
+    [Fact]
+    public async Task CreateSchedule_WithInvalidIcon_ReturnsValidationProblem()
+    {
+        using var factory = new ScheduleApiFactory();
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+
+        var request = new CreateScheduleRequest(
+            "Тренировка",
+            new DateOnly(2026, 11, 20),
+            null,
+            null,
+            null,
+            Icon: "Dumbbell!");
+
+        var response = await client.PostAsJsonAsync("/api/schedules", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(JsonOptions);
+        Assert.NotNull(problem);
+        Assert.True(problem.Errors.ContainsKey("icon"));
+    }
+
+    [Fact]
+    public async Task UpdateSchedule_ChangesIcon()
+    {
+        using var factory = new ScheduleApiFactory();
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+        var id = await CreateEntryAsync(client);
+
+        var request = new UpdateScheduleRequest(
+            "Вечерняя прогулка",
+            new DateOnly(2026, 11, 20),
+            null,
+            null,
+            null,
+            Icon: "book-open");
+
+        var response = await client.PutAsJsonAsync($"/api/schedules/{id}", request);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var updated = await client.GetFromJsonAsync<GetSchedule.Response>(
+            $"/api/schedules/{id}", JsonOptions);
+        Assert.NotNull(updated);
+        Assert.Equal("book-open", updated.Icon);
+    }
+
+    [Fact]
     public async Task CreateSchedule_WithoutTitle_ReturnsValidationProblem()
     {
         using var factory = new ScheduleApiFactory();

@@ -19,6 +19,7 @@ function habit(
 ): HabitSummary {
   return {
     date: '2026-11-01',
+    icon: null,
     start: null,
     end: null,
     notes: null,

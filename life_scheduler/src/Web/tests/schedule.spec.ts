@@ -87,8 +87,38 @@ test('create schedule entry without time', async ({ page }) => {
   await expect(page.getByRole('button', { name: title })).toHaveCount(0)
 })
 
-test('create schedule event', async ({ page }) => {
-  const title = `Планёрка ${Date.now()}`
+test('create schedule entry with chosen icon', async ({ page }) => {
+  const title = `Тренировка ${Date.now()}`
+  const today = localDateString(new Date())
+
+  await page.goto('/schedule')
+
+  const dialog = await openCreateDialog(page)
+  await dialog.getByLabel('Название').fill(title)
+  await pickDate(dialog, today)
+  await dialog.getByLabel('Без времени').check()
+
+  await dialog.getByRole('button', { name: /^Иконка:/ }).click()
+  await dialog
+    .getByRole('dialog', { name: 'Иконка' })
+    .getByRole('option', { name: 'Спорт' })
+    .click()
+
+  await dialog.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(dialog).toBeHidden()
+
+  const chip = page.getByRole('button', { name: title })
+  await expect(chip).toBeVisible()
+  await expect(chip.locator('svg.lucide-dumbbell')).toBeVisible()
+
+  await chip.click()
+  const details = page.getByRole('dialog')
+  await expect(details.locator('h2.modal__title svg.lucide-dumbbell')).toBeVisible()
+  await details.getByRole('button', { name: 'Удалить' }).click()
+  await expect(page.getByRole('button', { name: title })).toHaveCount(0)
+})
+
+test('create schedule event', async ({ page }) => {  const title = `Планёрка ${Date.now()}`
   const today = localDateString(new Date())
 
   await page.goto('/schedule')

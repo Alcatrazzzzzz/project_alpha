@@ -12,6 +12,7 @@ public static class ListHistory
     public sealed record Response(
         Guid Id,
         string Title,
+        string? Icon,
         DateOnly Date,
         TimeOnly? Start,
         TimeOnly? End,
@@ -48,6 +49,7 @@ public static class ListHistory
             .Select(e => new Response(
                 e.Id,
                 e.Title,
+                e.Icon,
                 e.Date,
                 e.Start,
                 e.End,
@@ -71,6 +73,7 @@ public static class ListHistory
                 (c, e) => new Response(
                     e.Id,
                     e.Title,
+                    e.Icon,
                     c.Date,
                     e.Start,
                     e.End,

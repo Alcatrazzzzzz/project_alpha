@@ -16,6 +16,7 @@ public static class ListHabits
     public sealed record HabitResponse(
         Guid Id,
         string Title,
+        string? Icon,
         DateOnly Date,
         TimeOnly? Start,
         TimeOnly? End,
@@ -70,6 +71,7 @@ public static class ListHabits
             {
                 h.Id,
                 h.Title,
+                h.Icon,
                 h.Date,
                 h.Start,
                 h.End,
@@ -114,6 +116,7 @@ public static class ListHabits
             result.Add(new HabitResponse(
                 habit.Id,
                 habit.Title,
+                habit.Icon,
                 habit.Date,
                 habit.Start,
                 habit.End,

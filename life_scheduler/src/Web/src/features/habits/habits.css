@@ -325,6 +325,18 @@
   gap: var(--space-3);
 }
 
+.habit-card__title-wrap {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.habit-card__icon {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
 .habit-card__title {
   margin: 0;
   font-size: var(--font-body-size);

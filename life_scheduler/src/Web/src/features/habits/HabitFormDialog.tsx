@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { DateField } from '../../components/ui/DateField'
 import { HabitExtraFields } from '../../components/ui/HabitExtraFields'
+import { IconPicker } from '../../components/ui/IconPicker'
 import { Modal } from '../../components/ui/Modal'
 import { SelectField, type SelectOption } from '../../components/ui/SelectField'
 import { TimeField } from '../../components/ui/TimeField'
@@ -22,6 +23,7 @@ interface FormState {
   reward: string
   stackAfterId: string
   notes: string
+  icon: string | null
 }
 
 interface HabitFormDialogProps {
@@ -42,6 +44,7 @@ function formFromHabit(habit: HabitSummary | null, today: string): FormState {
     reward: habit?.reward ?? '',
     stackAfterId: habit?.stackAfterId ?? '',
     notes: habit?.notes ?? '',
+    icon: habit?.icon ?? null,
   }
 }
 
@@ -80,6 +83,7 @@ export function HabitFormDialog({ habit, habits, today, onClose }: HabitFormDial
       recurrence: form.recurrence,
       reward: form.reward.trim() || null,
       stackAfterId: form.stackAfterId || null,
+      icon: form.icon,
     }
 
     try {
@@ -107,6 +111,14 @@ export function HabitFormDialog({ habit, habits, today, onClose }: HabitFormDial
               autoFocus
             />
           </label>
+
+          <IconPicker
+            label="Иконка"
+            value={form.icon}
+            kind="habit"
+            onChange={(value) => update('icon', value)}
+            disabled={busy}
+          />
 
           <DateField
             label="Старт серии"

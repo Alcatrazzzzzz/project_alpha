@@ -1,4 +1,5 @@
 import { Flame, Pencil, Trash2 } from 'lucide-react'
+import { EntryIcon } from '../../components/ui/EntryIcon'
 import type { HabitSummary } from './api'
 import {
   currentWeekDays,
@@ -39,7 +40,10 @@ export function HabitCard({
   return (
     <article className="habit-card">
       <header className="habit-card__head">
-        <h3 className="habit-card__title">{habit.title}</h3>
+        <div className="habit-card__title-wrap">
+          <EntryIcon icon={habit.icon} kind="habit" size={16} className="habit-card__icon" />
+          <h3 className="habit-card__title">{habit.title}</h3>
+        </div>
         <div className="habit-card__streak">
           <span className="habit-streak habit-streak--large">
             <Flame size={15} strokeWidth={1.5} aria-hidden="true" />
