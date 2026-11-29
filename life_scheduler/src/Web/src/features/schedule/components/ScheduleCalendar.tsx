@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import type { ScheduleEntry } from '../api'
+import type { ScheduleEntry, ScheduleKind } from '../api'
 import {
   DEFAULT_EVENT_MINUTES,
   HOURS_IN_DAY,
   addDays,
   addMonths,
+  filterByKinds,
   formatMonthTitle,
   formatWeekTitle,
   monthGridDays,
@@ -31,19 +32,45 @@ type CalendarView = 'week' | 'month' | 'history'
 
 const LAST_MINUTE_OF_DAY = HOURS_IN_DAY * 60 - 1
 
+const KIND_FILTERS: { value: ScheduleKind; label: string }[] = [
+  { value: 'event', label: 'События' },
+  { value: 'task', label: 'Задачи' },
+  { value: 'habit', label: 'Привычки' },
+]
+const ALL_KINDS = KIND_FILTERS.map((option) => option.value)
+
 export function ScheduleCalendar() {
   const [view, setView] = useState<CalendarView>('week')
   const [anchor, setAnchor] = useState(startOfToday)
   const [draft, setDraft] = useState<CreateDraft | null>(null)
   const [selectedEntry, setSelectedEntry] = useState<ScheduleEntry | null>(null)
+  const [visibleKinds, setVisibleKinds] = useState<ReadonlySet<ScheduleKind>>(
+    () => new Set(ALL_KINDS),
+  )
   const now = useNow()
 
   const range = view === 'week' ? weekRange(anchor) : monthGridRange(anchor)
   const schedules = useScheduleWindow(range.from, range.to, view !== 'history')
-  const entries = schedules.entries
+  const entries = useMemo(
+    () => filterByKinds(schedules.entries, visibleKinds),
+    [schedules.entries, visibleKinds],
+  )
   // Видимое окно собирается из уже загруженных месячных батчей, а лоадер нужен
   // только на первом кадре, когда показывать ещё нечего.
   useSchedulePrefetch(view !== 'history' && !schedules.isLoading && schedules.error === null)
+
+  function toggleKind(kind: ScheduleKind) {
+    setVisibleKinds((current) => {
+      const next = new Set(current)
+      if (next.has(kind)) next.delete(kind)
+      else next.add(kind)
+      return next
+    })
+  }
+
+  function showAllKinds() {
+    setVisibleKinds(new Set(ALL_KINDS))
+  }
 
   function shiftPeriod(direction: -1 | 1) {
     setAnchor((current) =>
@@ -139,34 +166,63 @@ export function ScheduleCalendar() {
         </div>
       </div>
 
-      {schedules.error && <p className="schedule-error">{schedules.error.message}</p>}
-
-      <div className="calendar-panel">
-        <div className="calendar-panel__scroll">
-          {schedules.isLoading ? (
-            <Loader />
-          ) : view === 'history' ? (
-            <HistoryView onEntryClick={setSelectedEntry} />
-          ) : view === 'week' ? (
-            <WeekView
-              days={weekDays(anchor)}
-              entries={entries}
-              now={now}
-              onCreateAt={openCreateAt}
-              onEntryClick={setSelectedEntry}
-            />
-          ) : (
-            <MonthView
-              anchor={anchor}
-              days={monthGridDays(anchor)}
-              entries={entries}
-              now={now}
-              onCreateAt={openCreateAt}
-              onEntryClick={setSelectedEntry}
-            />
+      {view !== 'history' && (
+        <div className="calendar-filters" role="group" aria-label="Фильтр записей по типу">
+          {KIND_FILTERS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className="calendar-filter"
+              aria-pressed={visibleKinds.has(option.value)}
+              onClick={() => toggleKind(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+          {visibleKinds.size < ALL_KINDS.length && (
+            <button
+              type="button"
+              className="calendar-filter calendar-filter--reset"
+              onClick={showAllKinds}
+            >
+              Показать все
+            </button>
           )}
         </div>
-      </div>
+      )}
+
+      {schedules.error && <p className="schedule-error">{schedules.error.message}</p>}
+
+      {view !== 'history' && visibleKinds.size === 0 ? (
+        <p className="calendar-status">Выберите хотя бы один тип записей.</p>
+      ) : (
+        <div className="calendar-panel">
+          <div className="calendar-panel__scroll">
+            {schedules.isLoading ? (
+              <Loader />
+            ) : view === 'history' ? (
+              <HistoryView onEntryClick={setSelectedEntry} />
+            ) : view === 'week' ? (
+              <WeekView
+                days={weekDays(anchor)}
+                entries={entries}
+                now={now}
+                onCreateAt={openCreateAt}
+                onEntryClick={setSelectedEntry}
+              />
+            ) : (
+              <MonthView
+                anchor={anchor}
+                days={monthGridDays(anchor)}
+                entries={entries}
+                now={now}
+                onCreateAt={openCreateAt}
+                onEntryClick={setSelectedEntry}
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       {draft && (
         <CreateScheduleDialog

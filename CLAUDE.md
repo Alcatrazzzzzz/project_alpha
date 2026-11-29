@@ -66,4 +66,5 @@
 - Always sanitize session logs in docs/sessions: strip absolute paths, usernames, temp dirs and other private/machine-specific info.
 - After completing an ADR, also update the README accordingly.
 - Always clean up ports: stop any dev/API/test servers you started (including child processes) and verify with `netstat` that the ports are free before finishing.
+- When fixing a bug, record it in life_scheduler/docs/bugs.md.
 <!-- end claude-reflect -->

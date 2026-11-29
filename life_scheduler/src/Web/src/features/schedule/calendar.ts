@@ -1,4 +1,4 @@
-import type { ScheduleEntry } from './api'
+import type { ScheduleEntry, ScheduleKind } from './api'
 
 export const HOURS_IN_DAY = 24
 export const HOUR_HEIGHT = 56
@@ -211,6 +211,13 @@ export function formatWeekTitle(anchor: Date): string {
 export function formatMonthTitle(anchor: Date): string {
   const month = MONTHS_NOMINATIVE[anchor.getMonth()]
   return `${month.charAt(0).toUpperCase()}${month.slice(1)} ${anchor.getFullYear()}`
+}
+
+export function filterByKinds(
+  entries: ScheduleEntry[],
+  kinds: ReadonlySet<ScheduleKind>,
+): ScheduleEntry[] {
+  return entries.filter((entry) => kinds.has(entry.kind))
 }
 
 export function groupByDate(entries: ScheduleEntry[]): Map<string, ScheduleEntry[]> {

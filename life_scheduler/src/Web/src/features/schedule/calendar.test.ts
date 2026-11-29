@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ScheduleEntry } from './api'
-import { isEntryPast, monthRange, monthsCovering } from './calendar'
+import type { ScheduleEntry, ScheduleKind } from './api'
+import { filterByKinds, isEntryPast, monthRange, monthsCovering } from './calendar'
 
 function entry(overrides: Partial<ScheduleEntry> = {}): ScheduleEntry {
   return {
@@ -46,6 +46,30 @@ describe('isEntryPast', () => {  it('считает прошедшей вчер�
 
   it('никогда не считает прошедшей повторяющуюся серию', () => {
     expect(isEntryPast(entry({ date: '2026-11-19', recurrence: 'daily' }), noon)).toBe(false)
+  })
+})
+
+describe('filterByKinds', () => {
+  const entries = [
+    entry({ id: 'event', kind: 'event' }),
+    entry({ id: 'task', kind: 'task' }),
+    entry({ id: 'habit', kind: 'habit' }),
+  ]
+
+  function ids(kinds: ScheduleKind[]): string[] {
+    return filterByKinds(entries, new Set(kinds)).map((item) => item.id)
+  }
+
+  it('оставляет только выбранные типы', () => {
+    expect(ids(['event', 'habit'])).toEqual(['event', 'habit'])
+  })
+
+  it('не меняет порядок записей', () => {
+    expect(ids(['task', 'event'])).toEqual(['event', 'task'])
+  })
+
+  it('пустой набор скрывает всё', () => {
+    expect(ids([])).toEqual([])
   })
 })
 
