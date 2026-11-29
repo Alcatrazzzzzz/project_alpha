@@ -221,8 +221,11 @@ try {
         $screen = Get-TargetScreen
         $position = '{0},{1}' -f ($screen.WorkingArea.Left + 40), ($screen.WorkingArea.Top + 40)
 
+        # Профиль временный, поэтому выданные разрешения не переживают перезапуск. Чтобы при
+        # тесте голосового ввода не подтверждать доступ к микрофону каждый раз, включаем
+        # автосогласие на запросы getUserMedia (сам микрофон при этом настоящий).
         $browser = Start-Process $browserPath `
-          -ArgumentList '--app=http://localhost:5173', ('--user-data-dir="{0}"' -f $browserProfile), '--no-first-run', '--no-default-browser-check', "--window-position=$position" `
+          -ArgumentList '--app=http://localhost:5173', ('--user-data-dir="{0}"' -f $browserProfile), '--no-first-run', '--no-default-browser-check', '--use-fake-ui-for-media-stream', "--window-position=$position" `
           -PassThru
 
         Expand-BrowserWindow (Get-ProcessTree @($browser.Id))
