@@ -98,3 +98,10 @@ playwright/.cache/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ============================================
+# RUST
+# ============================================
+e_brain/target/
+e_brain/*.db
+e_brain/.fastembed_cache/

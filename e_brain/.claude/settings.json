@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cargo build:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(sqlx migrate:*)"
+    ],
+    "deny": ["Bash(rm -rf:*)", "Bash(cargo clean)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cargo clippy --all-targets -- -D warnings",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
+  }
+}
