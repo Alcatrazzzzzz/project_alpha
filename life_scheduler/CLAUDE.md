@@ -48,6 +48,7 @@ EF Core (SQLite, `dotnet-ef` — локальный tool, манифест в к
 
 ## Особенности окружения
 
+- Запускай Claude из папки `life_scheduler/`: проектные хуки и permissions живут в `life_scheduler/.claude/`, а настройки из вложенных `.claude/` не подхватываются при запуске из корня репозитория.
 - Фронтенд проксирует `/api` на `http://localhost:5148`; не меняй `vite.config` без запроса.
 - Скрипты запуска dev-окружения: `scripts/dev.ps1` (Windows) и `scripts/dev.sh`.
 

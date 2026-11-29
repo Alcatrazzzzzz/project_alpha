@@ -20,10 +20,9 @@ if (-not $summary -or $summary.Length -lt 200) { exit 0 }
 $date = Get-Date -Format "yyyy-MM-dd"
 $time = Get-Date -Format "HH-mm"
 
-# Путь считаем от корня проекта: хук наследует текущую папку оболочки,
-# которая может оказаться подпапкой (например, src/Web).
-$root = $env:CLAUDE_PROJECT_DIR
-if (-not $root) { $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
+# Логи всегда общие для репозитория: скрипт лежит в <repo>/.claude/hooks/,
+# поэтому корень считаем от него, а не от папки запуска сессии.
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 $dir = Join-Path $root "docs/sessions"
 $file = Join-Path $dir "$date-$time.md"

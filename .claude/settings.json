@@ -7,11 +7,6 @@
   },
   "permissions": {
     "allow": [
-      "Bash(dotnet build:*)",
-      "Bash(dotnet test:*)",
-      "Bash(dotnet format:*)",
-      "Bash(npm run typecheck:*)",
-      "Bash(npm run test:*)",
       "Bash(playwright-cli open:*)",
       "Bash(playwright-cli snapshot:*)",
       "Bash(playwright-cli click:*)",
@@ -28,28 +23,6 @@
     ]
   },
   "hooks": {
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR/life_scheduler\" && dotnet build --no-restore -v quiet",
-            "timeout": 120
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR/life_scheduler/src/Web\" && npm run typecheck --silent",
-            "timeout": 60
-          }
-        ]
-      }
-    ],
     "Stop": [
       {
         "hooks": [
