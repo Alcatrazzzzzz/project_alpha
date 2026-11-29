@@ -8,9 +8,12 @@
 ## Проекты
 
 - `life_scheduler/` — трекер задач (.NET API + React). Инструкции: `life_scheduler/CLAUDE.md`.
-- `e_brain/` — второй проект, пока не начат. Инструкции: `e_brain/CLAUDE.md` (пусто).
+- `e_brain/` — локальный сервис памяти для LifeScheduler (Rust: Axum + SQLx + SQLite + fastembed).
+  Инструкции: `e_brain/CLAUDE.md`.
 
-Каждый проект самодостаточен: свои `src/`, `tests/`, `docs/`, solution-файл и скрипты.
+Каждый проект самодостаточен: свои исходники, тесты, документация и скрипты.
+Структура зависит от стека: у `life_scheduler/` — solution и `src/`, у `e_brain/` — Cargo-crate
+с `src/` и `migrations/`.
 Не клади код одного проекта в папку другого; общий код между проектами не шарим без явной просьбы.
 
 ## Память проекта
@@ -23,10 +26,10 @@
 
 ## Хуки
 
-Настройки проектов живут в `.claude/` их папок: `life_scheduler/.claude/settings.json` содержит
-PostToolUse-хуки, которые после правок собирают бэкенд и проверяют типы фронтенда.
-Claude Code **не читает настройки из вложенных `.claude/`**, поэтому для работы с трекером
-запускай Claude из папки `life_scheduler/`.
+Настройки проектов живут в `.claude/` их папок: `life_scheduler/.claude/settings.json`
+после правок собирает бэкенд и проверяет типы фронтенда, `e_brain/.claude/settings.json`
+запускает `cargo clippy`. Claude Code **не читает настройки из вложенных `.claude/`**,
+поэтому для работы с проектом запускай Claude из его папки (`life_scheduler/` или `e_brain/`).
 
 В корневом `.claude/settings.json` остаются только общие вещи (LSP, плагин, playwright-права)
 и Stop-хук логирования сессий, который пишет в общий `docs/sessions/`.

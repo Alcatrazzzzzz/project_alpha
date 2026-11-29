@@ -100,20 +100,22 @@ function Get-TargetScreen {
 
 # Ждём, пока порт начнёт принимать соединения: так следующий шаг стартует только тогда,
 # когда предыдущий процесс уже готов отвечать.
+# Ждём появления слушающего сокета на порту. Проверяем все адреса (IPv4 и IPv6):
+# Vite на Windows слушает ::1, а TcpClient с 'localhost' уходит в 127.0.0.1 и падает.
 function Wait-ForPort([int] $Port, [int] $TimeoutSeconds, $Process = $null) {
   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
   while ((Get-Date) -lt $deadline) {
     if ($null -ne $Process -and $Process.HasExited) { return $false }
 
-    $probe = [System.Net.Sockets.TcpClient]::new()
     try {
-      $probe.Connect('localhost', $Port)
-      return $true
+      $properties = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
+      $ports = $properties.GetActiveTcpListeners() | Select-Object -ExpandProperty Port
+      if ($ports -contains $Port) { return $true }
     } catch {
-      Start-Sleep -Milliseconds 250
-    } finally {
-      $probe.Dispose()
+      # временная ошибка перечисления сокетов — просто ждём дальше
     }
+
+    Start-Sleep -Milliseconds 250
   }
 
   return $false

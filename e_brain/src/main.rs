@@ -1,0 +1,73 @@
+//! e_brain — the local memory service for LifeScheduler.
+
+mod config;
+mod db;
+mod features;
+mod shared;
+
+use axum::Router;
+use axum::routing::{get, post};
+use tracing_subscriber::EnvFilter;
+
+use crate::config::Config;
+use crate::features::{capture_event, health};
+use crate::shared::embedding::Embedder;
+use crate::shared::error::AppError;
+use crate::shared::state::AppState;
+
+/// Builds the HTTP router with all feature slices.
+fn build_router(state: AppState) -> Router {
+    Router::new()
+        .route("/health", get(health::health))
+        .route("/events", post(capture_event::capture_event))
+        .with_state(state)
+}
+
+/// Resolves when the process receives Ctrl+C.
+async fn shutdown_signal() {
+    match tokio::signal::ctrl_c().await {
+        Ok(()) => tracing::info!("shutdown signal received"),
+        Err(error) => tracing::error!(%error, "failed to listen for shutdown signal"),
+    }
+}
+
+/// Starts the service: configuration, database, embedding model, then HTTP.
+///
+/// # Errors
+///
+/// Returns an error if configuration is invalid, the database cannot be opened or
+/// migrated, the embedding model cannot be loaded, or the server fails.
+#[tokio::main]
+async fn main() -> Result<(), AppError> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
+
+    let config = Config::from_env()?;
+    tracing::info!(
+        database_url = %config.database_url,
+        embedding_model = %config.embedding_model_id,
+        bind_addr = %config.bind_addr,
+        "starting e_brain"
+    );
+
+    let pool = db::connect(&config).await?;
+    db::migrate(&pool).await?;
+
+    tracing::info!("loading embedding model (the first run downloads it)");
+    let embedder = Embedder::load(config.embedding_model, config.embedding_model_id).await?;
+
+    let state = AppState { db: pool, embedder };
+    let app = build_router(state);
+
+    let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
+    tracing::info!(addr = %config.bind_addr, "listening");
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    Ok(())
+}

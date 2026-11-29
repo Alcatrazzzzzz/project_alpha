@@ -1,0 +1,91 @@
+//! Runtime configuration read from the environment.
+
+use std::env;
+use std::net::SocketAddr;
+
+use fastembed::EmbeddingModel;
+
+use crate::shared::error::AppError;
+
+/// Default SQLite database used when `DATABASE_URL` is not set.
+const DEFAULT_DATABASE_URL: &str = "sqlite:memory.db";
+/// Default embedding model used when `EMBEDDING_MODEL` is not set.
+const DEFAULT_EMBEDDING_MODEL: &str = "multilingual-e5-small";
+/// Default HTTP bind address used when `BIND_ADDR` is not set.
+const DEFAULT_BIND_ADDR: &str = "127.0.0.1:8081";
+
+/// Service configuration read from the environment.
+#[derive(Debug)]
+pub(crate) struct Config {
+    /// SQLite connection URL.
+    pub(crate) database_url: String,
+    /// Model passed to fastembed.
+    pub(crate) embedding_model: EmbeddingModel,
+    /// Canonical model identifier stored with embeddings.
+    pub(crate) embedding_model_id: &'static str,
+    /// Address the HTTP server binds to.
+    pub(crate) bind_addr: SocketAddr,
+}
+
+impl Config {
+    /// Reads `DATABASE_URL`, `EMBEDDING_MODEL`, and `BIND_ADDR` from the environment.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::Config`] for an unsupported model or an unparsable bind address.
+    pub(crate) fn from_env() -> Result<Self, AppError> {
+        let database_url =
+            env::var("DATABASE_URL").unwrap_or_else(|_| DEFAULT_DATABASE_URL.to_owned());
+        let model_name =
+            env::var("EMBEDDING_MODEL").unwrap_or_else(|_| DEFAULT_EMBEDDING_MODEL.to_owned());
+        let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| DEFAULT_BIND_ADDR.to_owned());
+
+        let (embedding_model, embedding_model_id) = parse_model(&model_name)?;
+        let bind_addr = bind_addr.parse().map_err(|_| {
+            AppError::Config(format!(
+                "BIND_ADDR `{bind_addr}` is not a valid socket address"
+            ))
+        })?;
+
+        Ok(Self {
+            database_url,
+            embedding_model,
+            embedding_model_id,
+            bind_addr,
+        })
+    }
+}
+
+/// Maps the configured model name to a fastembed model and its canonical identifier.
+fn parse_model(name: &str) -> Result<(EmbeddingModel, &'static str), AppError> {
+    match name {
+        "multilingual-e5-small" | "intfloat/multilingual-e5-small" => Ok((
+            EmbeddingModel::MultilingualE5Small,
+            "intfloat/multilingual-e5-small",
+        )),
+        other => Err(AppError::Config(format!(
+            "unsupported EMBEDDING_MODEL `{other}`"
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_multilingual_e5_small() {
+        let (model, model_id) = parse_model("multilingual-e5-small").expect("known model");
+
+        assert!(matches!(model, EmbeddingModel::MultilingualE5Small));
+        assert_eq!(model_id, "intfloat/multilingual-e5-small");
+    }
+
+    #[test]
+    fn rejects_unknown_model() {
+        assert!(matches!(
+            parse_model("unknown-model"),
+            Err(AppError::Config(_))
+        ));
+    }
+}

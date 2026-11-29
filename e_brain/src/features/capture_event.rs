@@ -1,0 +1,225 @@
+//! `POST /events` — stores a memory event and its derived embedding.
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
+use uuid::Uuid;
+
+use crate::shared::error::AppError;
+use crate::shared::models::{MemoryEmbedding, MemoryEvent};
+use crate::shared::state::AppState;
+
+/// E5 models expect documents to start with this prefix; queries use `query: `.
+const DOCUMENT_PREFIX: &str = "passage: ";
+
+/// Request body for creating a memory event.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CreateEventRequest {
+    /// When the event happened.
+    pub(crate) occurred_at: DateTime<Utc>,
+    /// When the event stopped happening, if it is a range.
+    pub(crate) occurred_until: Option<DateTime<Utc>>,
+    /// Producer, such as `life_scheduler.schedule`.
+    pub(crate) source: String,
+    /// Identifier of the event inside its source system.
+    pub(crate) source_ref: Option<String>,
+    /// Short human-readable title.
+    pub(crate) title: String,
+    /// Original content, stored verbatim.
+    pub(crate) raw_content: String,
+    /// Structured, source-specific data.
+    pub(crate) payload: serde_json::Value,
+    /// References to entities this event belongs to.
+    #[serde(default)]
+    pub(crate) entity_refs: Vec<String>,
+}
+
+/// Response body returned after a memory event is stored.
+#[derive(Debug, Serialize)]
+pub(crate) struct CreateEventResponse {
+    /// Identifier of the stored event.
+    pub(crate) id: Uuid,
+}
+
+impl CreateEventRequest {
+    /// Checks invariants that are not expressible in the request types.
+    fn validate(&self) -> Result<(), AppError> {
+        if self.source.trim().is_empty() {
+            return Err(AppError::BadRequest("source must not be empty".to_owned()));
+        }
+        if self.title.trim().is_empty() {
+            return Err(AppError::BadRequest("title must not be empty".to_owned()));
+        }
+        if let Some(until) = self.occurred_until
+            && until < self.occurred_at
+        {
+            return Err(AppError::BadRequest(
+                "occurred_until must not be before occurred_at".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `POST /events` — persists a memory event, then embeds it best-effort.
+///
+/// # Errors
+///
+/// Returns [`AppError::BadRequest`] for invalid input and [`AppError::Database`]
+/// when the event cannot be stored.
+pub(crate) async fn capture_event(
+    State(state): State<AppState>,
+    Json(request): Json<CreateEventRequest>,
+) -> Result<(StatusCode, Json<CreateEventResponse>), AppError> {
+    request.validate()?;
+
+    let event = MemoryEvent {
+        id: Uuid::now_v7(),
+        occurred_at: request.occurred_at,
+        occurred_until: request.occurred_until,
+        ingested_at: Utc::now(),
+        source: request.source,
+        source_ref: request.source_ref,
+        title: request.title,
+        raw_content: request.raw_content,
+        payload: request.payload,
+        entity_refs: request.entity_refs,
+    };
+
+    persist_event(&state.db, &event).await?;
+    tracing::info!(event_id = %event.id, "memory event stored");
+
+    let passage = format!("{DOCUMENT_PREFIX}{}\n\n{}", event.title, event.raw_content);
+    match state.embedder.embed_document(passage).await {
+        Ok(vector) => {
+            let embedding = MemoryEmbedding {
+                memory_event_id: event.id,
+                model: state.embedder.model_id().to_owned(),
+                vector,
+            };
+            if let Err(error) = insert_embedding(&state.db, &embedding).await {
+                tracing::warn!(
+                    event_id = %event.id,
+                    %error,
+                    "event stored, but the embedding could not be persisted"
+                );
+            }
+        }
+        Err(error) => {
+            tracing::warn!(
+                event_id = %event.id,
+                %error,
+                "event stored, but the embedding could not be computed"
+            );
+        }
+    }
+
+    Ok((
+        StatusCode::CREATED,
+        Json(CreateEventResponse { id: event.id }),
+    ))
+}
+
+/// Inserts the event and its FTS row in one transaction.
+async fn persist_event(pool: &SqlitePool, event: &MemoryEvent) -> Result<(), AppError> {
+    let entity_refs_json = serde_json::to_string(&event.entity_refs)?;
+    let fts_entity_refs = event.entity_refs.join(" ");
+    let event_id_text = event.id.hyphenated().to_string();
+
+    let mut transaction = pool.begin().await?;
+    sqlx::query(
+        r#"
+        INSERT INTO memory_events (
+            id, occurred_at, occurred_until, ingested_at,
+            source, source_ref, title, raw_content, payload, entity_refs
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(event.id)
+    .bind(event.occurred_at)
+    .bind(event.occurred_until)
+    .bind(event.ingested_at)
+    .bind(event.source.as_str())
+    .bind(event.source_ref.as_deref())
+    .bind(event.title.as_str())
+    .bind(event.raw_content.as_str())
+    .bind(&event.payload)
+    .bind(entity_refs_json)
+    .execute(&mut *transaction)
+    .await?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO memory_events_fts (event_id, title, raw_content, entity_refs)
+        VALUES (?, ?, ?, ?)
+        "#,
+    )
+    .bind(event_id_text)
+    .bind(event.title.as_str())
+    .bind(event.raw_content.as_str())
+    .bind(fts_entity_refs)
+    .execute(&mut *transaction)
+    .await?;
+
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Inserts a derived embedding row.
+async fn insert_embedding(pool: &SqlitePool, embedding: &MemoryEmbedding) -> Result<(), AppError> {
+    sqlx::query("INSERT INTO memory_embeddings (memory_event_id, model, vector) VALUES (?, ?, ?)")
+        .bind(embedding.memory_event_id)
+        .bind(embedding.model.as_str())
+        .bind(embedding.vector_blob())
+        .execute(pool)
+        .await?;
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn sample_request() -> CreateEventRequest {
+        CreateEventRequest {
+            occurred_at: Utc
+                .with_ymd_and_hms(2026, 11, 29, 10, 0, 0)
+                .single()
+                .expect("valid datetime"),
+            occurred_until: None,
+            source: "test".to_owned(),
+            source_ref: None,
+            title: "title".to_owned(),
+            raw_content: "content".to_owned(),
+            payload: serde_json::json!({}),
+            entity_refs: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn accepts_valid_request() {
+        assert!(sample_request().validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_range_ending_before_start() {
+        let mut request = sample_request();
+        request.occurred_until = Some(request.occurred_at - chrono::Duration::hours(1));
+
+        assert!(matches!(request.validate(), Err(AppError::BadRequest(_))));
+    }
+
+    #[test]
+    fn rejects_empty_source() {
+        let mut request = sample_request();
+        request.source = "   ".to_owned();
+
+        assert!(matches!(request.validate(), Err(AppError::BadRequest(_))));
+    }
+}

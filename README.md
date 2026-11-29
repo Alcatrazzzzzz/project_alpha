@@ -4,8 +4,13 @@
 голосового помощника: распознавание речи и разбор команд выполняются внутри
 приложения — без облачных API, Ollama и внешних серверов.
 
-Репозиторий `project_alpha` мультипроектный; активный проект — [`life_scheduler/`](life_scheduler/).
-Полная инструкция по запуску, моделям и настройкам — в [`life_scheduler/README.md`](life_scheduler/README.md).
+Репозиторий `project_alpha` мультипроектный. Разделы ниже: сначала
+[`life_scheduler/`](life_scheduler/), затем [`e_brain/`](e_brain/).
+
+- [`life_scheduler/`](life_scheduler/) — трекер задач: .NET API + React, локальный
+  голосовой помощник. Запуск и настройки — в [`life_scheduler/README.md`](life_scheduler/README.md).
+- [`e_brain/`](e_brain/) — локальный сервис памяти для LifeScheduler: Rust,
+  Axum + SQLx + SQLite + fastembed. Назначение и ADR — в [`e_brain/README.md`](e_brain/README.md).
 
 ## Возможности
 
@@ -69,6 +74,9 @@
 | [014](life_scheduler/docs/decisions/014-atomic-habits.md) | Atomic Habits: стрики, stacking и прогресс |
 | [015](life_scheduler/docs/decisions/015-voice-assistant-onnx.md) | NLU голосового помощника на ONNX Runtime GenAI |
 | [016](life_scheduler/docs/decisions/016-voice-assistant-latency.md) | Кеш префикса и диета промпта |
+| [017](life_scheduler/docs/decisions/017-keyboard-shortcuts.md) | Клавиатурные шорткаты в БД |
+| [018](life_scheduler/docs/decisions/018-calendar-kind-filter.md) | Фильтр календаря по типу записи |
+| [019](life_scheduler/docs/decisions/019-entry-icons.md) | Иконки для событий, задач и привычек |
 
 ## Структура репозитория
 
@@ -80,11 +88,29 @@ project_alpha/
 │   ├── tests/                   # xUnit-тесты
 │   ├── scripts/                 # dev.ps1 / dev.sh
 │   └── docs/                    # ADR, архитектура, дизайн-референсы
-├── e_brain/                     # второй проект, пока не начат
+├── e_brain/
+│   ├── src/                     # Rust: features/, shared/
+│   ├── migrations/              # SQLx-миграции
+│   └── docs/                    # ADR
+├── scripts/                     # dev.ps1: запуск обоих проектов
 └── docs/sessions/               # логи сессий разработки
 ```
 
-## API
+## Запуск всех сервисов
+
+```powershell
+./scripts/dev.ps1
+
+# если PowerShell блокирует скрипты:
+powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1
+```
+
+Скрипт запускает `life_scheduler/scripts/dev.ps1` и `e_brain/scripts/dev.ps1`
+одновременно; Ctrl+C останавливает оба дерева процессов и освобождает порты.
+`-NoBrowser` и `-NoLocalAi` уходят в life_scheduler, `-CheckOnly` — в оба скрипта,
+адрес e_brain меняется через `-EBrainBindAddr`.
+
+## API life_scheduler
 
 Основные маршруты:
 
@@ -107,7 +133,7 @@ project_alpha/
 
 OpenAPI доступен в режиме разработки.
 
-## Быстрый старт
+## Быстрый старт life_scheduler
 
 Нужны .NET 10 SDK, Node.js 20+ и Windows 10/11 x64. Модели локального AI (около
 5.5 ГБ) в репозиторий не входят — скачайте их по инструкции из
@@ -124,7 +150,7 @@ scripts/dev.ps1
 API поднимется на `http://localhost:5148`, фронтенд — на `http://localhost:5173`.
 Для работы над UI без моделей: `scripts/dev.ps1 -NoLocalAi`.
 
-## Тесты
+## Тесты life_scheduler
 
 ```bash
 cd life_scheduler
@@ -142,19 +168,85 @@ npm run e2e
 Тесты не загружают AI-модели: в тестовой фабрике `LocalAi:Enabled=false`,
 а голосовые зависимости подменяются фейками.
 
+## e_brain
+
+Локальный сервис памяти для LifeScheduler: хранит `MemoryEvent` (сырые события жизни),
+считает embeddings локально и будет отдавать hybrid-поиск. Отдельный процесс, не часть
+.NET API: .NET вызывает его best-effort, прямого доступа к `memory.db` нет.
+
+### Стек
+
+| Слой | Технологии |
+|---|---|
+| HTTP | Rust 1.88+, Axum 0.8, Tokio |
+| Данные | SQLite + SQLx 0.9: runtime-запросы, встроенные миграции |
+| Локальный AI | fastembed-rs, `multilingual-e5-small` (384 `f32`) |
+| Ошибки и логи | thiserror, tracing |
+
+### Структура
+
+- Вертикальные срезы в `src/features/{feature}.rs`: handler, типы запроса/ответа и
+  валидация живут в одном файле.
+- Общий код — в `src/shared/`; никаких `handlers/`, `services/`, `repositories/`.
+- `MemoryEvent` — единственный источник правды, embeddings и FTS — производные данные.
+
+### API
+
+| Метод | Маршрут | Назначение |
+|---|---|---|
+| `GET` | `/health` | статус сервиса и БД |
+| `POST` | `/events` | сохранить событие и посчитать embedding |
+
+### Запуск
+
+Первый запуск скачивает модель (около 465 МБ) в `.fastembed_cache/` и создаёт
+`memory.db`. Оба пути в `.gitignore`.
+
+```bash
+cd e_brain
+
+DATABASE_URL=sqlite:memory.db \
+EMBEDDING_MODEL=multilingual-e5-small \
+BIND_ADDR=127.0.0.1:8081 \
+cargo run
+```
+
+Сервис поднимется на `http://127.0.0.1:8081`.
+
+### Тесты и проверки
+
+```bash
+cd e_brain
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+### Ключевые решения (ADR)
+
+| № | Решение |
+|---|---|
+| [001](e_brain/docs/decisions/001-separate-rust-memory-service.md) | Отдельный Rust-сервис памяти |
+| [002](e_brain/docs/decisions/002-event-storage-schema.md) | Схема хранения событий и векторов |
+| [003](e_brain/docs/decisions/003-best-effort-embeddings.md) | Best-effort эмбеддинги |
+
 ## Документация
 
 - [`life_scheduler/README.md`](life_scheduler/README.md) — запуск, модели, настройки,
   голосовые команды, troubleshooting.
 - [`life_scheduler/CLAUDE.md`](life_scheduler/CLAUDE.md) — соглашения проекта и
   критерии готовности.
-- [`docs/decisions/`](life_scheduler/docs/decisions/) — ADR.
-- [`docs/architecture/`](life_scheduler/docs/architecture/) — вертикальные срезы,
+- [`life_scheduler/docs/decisions/`](life_scheduler/docs/decisions/) — ADR.
+- [`life_scheduler/docs/architecture/`](life_scheduler/docs/architecture/) — вертикальные срезы,
   концепты Atomic Habits.
-- [`docs/design-refs/DESIGN.md`](life_scheduler/docs/design-refs/DESIGN.md) —
+- [`life_scheduler/docs/design-refs/DESIGN.md`](life_scheduler/docs/design-refs/DESIGN.md) —
   дизайн-система: палитра, типографика, отступы.
+- [`e_brain/README.md`](e_brain/README.md) — назначение сервиса и ссылки на ADR.
+- [`e_brain/CLAUDE.md`](e_brain/CLAUDE.md) — соглашения проекта.
+- [`e_brain/docs/decisions/`](e_brain/docs/decisions/) — ADR e_brain.
 
 ## Приватность
 
-Во время работы приложение не обращается к внешним LLM/STT-сервисам. Скачивание
+Оба проекта работают локально. life_scheduler не обращается к внешним LLM/STT-сервисам,
+e_brain считает embeddings через fastembed и не использует облачные API. Скачивание
 моделей с Hugging Face — разовая настройка, а не рантайм-зависимость.

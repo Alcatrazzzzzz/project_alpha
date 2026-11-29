@@ -1,0 +1,116 @@
+﻿# Запускает e_brain. Ctrl+C останавливает сервис и его дочерние процессы.
+# Первый запуск скачивает модель (~465 МБ) в .fastembed_cache.
+param(
+  [switch] $CheckOnly,
+  [string] $BindAddr = '127.0.0.1:8081'
+)
+
+$ErrorActionPreference = 'Stop'
+
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$cargo = (Get-Command cargo -ErrorAction SilentlyContinue).Source
+if (-not $cargo) { $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
+
+if (-not (Test-Path -LiteralPath $cargo)) {
+  Write-Host 'Не найден cargo. Установите Rust: https://rustup.rs' -ForegroundColor Red
+  exit 1
+}
+
+$cargoToml = Join-Path $root 'Cargo.toml'
+if (-not (Test-Path -LiteralPath $cargoToml)) {
+  Write-Host "Не найден $cargoToml" -ForegroundColor Red
+  exit 1
+}
+
+if (-not $env:DATABASE_URL) { $env:DATABASE_URL = 'sqlite:memory.db' }
+if (-not $env:EMBEDDING_MODEL) { $env:EMBEDDING_MODEL = 'multilingual-e5-small' }
+if (-not $env:RUST_LOG) { $env:RUST_LOG = 'info' }
+$env:BIND_ADDR = $BindAddr
+
+$port = [int]($BindAddr -replace '^.*:', '')
+$cacheDir = if ($env:FASTEMBED_CACHE_DIR) { $env:FASTEMBED_CACHE_DIR } else { Join-Path $root '.fastembed_cache' }
+
+if ($CheckOnly) {
+  Write-Host 'Конфигурация запуска e_brain проверена:' -ForegroundColor Green
+  Write-Host "  cargo:           $cargo"
+  Write-Host "  DATABASE_URL:    $env:DATABASE_URL"
+  Write-Host "  EMBEDDING_MODEL: $env:EMBEDDING_MODEL"
+  Write-Host "  BIND_ADDR:       $env:BIND_ADDR"
+  if (Test-Path -LiteralPath $cacheDir) {
+    Write-Host "  cache:           $cacheDir" -ForegroundColor Green
+  } else {
+    Write-Host "  cache:           $cacheDir (будет создан, модель скачается при первом запуске)" -ForegroundColor Yellow
+  }
+  exit 0
+}
+
+# Windows не переписывает ParentProcessId после смерти родителя, поэтому обход находит
+# и осиротевшие процессы: cargo успевает выйти по Ctrl+C раньше, чем сработает cleanup,
+# а его дочерний e_brain.exe остаётся жить.
+function Get-ProcessTree([int[]] $RootIds) {
+  $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId
+  $seen = [System.Collections.Generic.HashSet[int]]::new()
+  $queue = [System.Collections.Generic.Queue[int]]::new()
+
+  foreach ($rootId in $RootIds) { $queue.Enqueue($rootId) }
+
+  while ($queue.Count -gt 0) {
+    $parentId = $queue.Dequeue()
+    if (-not $seen.Add($parentId)) { continue }
+
+    foreach ($child in $all) {
+      if ($child.ParentProcessId -eq $parentId) {
+        $queue.Enqueue([int] $child.ProcessId)
+      }
+    }
+  }
+
+  return @($seen)
+}
+
+# Ждём появления слушающего сокета на порту. Проверяем все адреса (IPv4 и IPv6):
+# сервис может слушать ::1, а TcpClient с 'localhost' уходит в 127.0.0.1 и падает.
+function Wait-ForPort([int] $Port, [int] $TimeoutSeconds, $Process = $null) {
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  while ((Get-Date) -lt $deadline) {
+    if ($null -ne $Process -and $Process.HasExited) { return $false }
+
+    try {
+      $properties = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
+      $ports = $properties.GetActiveTcpListeners() | Select-Object -ExpandProperty Port
+      if ($ports -contains $Port) { return $true }
+    } catch {
+      # временная ошибка перечисления сокетов — просто ждём дальше
+    }
+
+    Start-Sleep -Milliseconds 250
+  }
+
+  return $false
+}
+
+Write-Host "e_brain: http://$BindAddr" -ForegroundColor Cyan
+Write-Host "DB: $env:DATABASE_URL | model: $env:EMBEDDING_MODEL" -ForegroundColor Cyan
+if (-not (Test-Path -LiteralPath $cacheDir)) {
+  Write-Host "Первый запуск скачает модель (~465 МБ) в $cacheDir — это может занять время." -ForegroundColor Yellow
+}
+
+$service = Start-Process $cargo -ArgumentList 'run' -WorkingDirectory $root -NoNewWindow -PassThru
+
+try {
+  if (-not (Wait-ForPort $port 900 $service)) {
+    if ($service.HasExited) {
+      Write-Host "e_brain завершился с кодом $($service.ExitCode). Смотрите сообщение выше." -ForegroundColor Red
+    } else {
+      Write-Host 'e_brain не ответил за 900 с: возможно, модель ещё скачивается или грузится.' -ForegroundColor Yellow
+    }
+    return
+  }
+
+  Write-Host "e_brain готов: http://$BindAddr/health" -ForegroundColor Green
+  Wait-Process -Id $service.Id -ErrorAction SilentlyContinue
+} finally {
+  foreach ($procId in Get-ProcessTree @($service.Id)) {
+    Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+  }
+}

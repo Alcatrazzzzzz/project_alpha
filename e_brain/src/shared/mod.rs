@@ -1,0 +1,6 @@
+//! Cross-cutting code shared by feature slices.
+
+pub(crate) mod embedding;
+pub(crate) mod error;
+pub(crate) mod models;
+pub(crate) mod state;
