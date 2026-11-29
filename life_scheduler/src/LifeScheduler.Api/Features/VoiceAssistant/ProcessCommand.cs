@@ -128,17 +128,29 @@ public static class ProcessCommand
             ? resolved
             : null;
 
+        // Явный диапазон «с 10 до 12» разбираем сами и считаем приоритетнее модели:
+        // иначе локальная модель либо грубая фраза «утром» подменяют его на 09:00.
+        TimeOnly? explicitStart = null;
+        TimeOnly? explicitEnd = null;
+
+        if (RelativeTime.TryResolveRange(text, out var rangeStart, out var rangeEnd))
+        {
+            explicitStart = rangeStart;
+            explicitEnd = rangeEnd;
+        }
+
         TimeOnly? timeOfDay = null;
         var timeOfDayIsEnd = false;
 
         if (relativeStart is null
+            && explicitStart is null
             && RelativeTime.TryResolveTimeOfDay(text, out var parsedTime, out var parsedIsEnd))
         {
             timeOfDay = parsedTime;
             timeOfDayIsEnd = parsedIsEnd;
         }
 
-        var hints = new TimeHints(relativeStart, timeOfDay, timeOfDayIsEnd);
+        var hints = new TimeHints(relativeStart, explicitStart, explicitEnd, timeOfDay, timeOfDayIsEnd);
 
         try
         {
@@ -281,7 +293,12 @@ public static class ProcessCommand
         TimeOnly? start;
         TimeOnly? end;
 
-        if (hints.RelativeStart is { } relative)
+        if (hints.ExplicitStart is { } explicitStart && hints.ExplicitEnd is { } explicitEnd)
+        {
+            start = explicitStart;
+            end = explicitEnd;
+        }
+        else if (hints.RelativeStart is { } relative)
         {
             date = DateOnly.FromDateTime(relative);
             start = TimeOnly.FromDateTime(relative);
@@ -543,7 +560,12 @@ public static class ProcessCommand
         TimeOnly? start;
         TimeOnly? end;
 
-        if (hints.RelativeStart is { } relative)
+        if (hints.ExplicitStart is { } explicitStart && hints.ExplicitEnd is { } explicitEnd)
+        {
+            start = explicitStart;
+            end = explicitEnd;
+        }
+        else if (hints.RelativeStart is { } relative)
         {
             date = DateOnly.FromDateTime(relative);
             start = TimeOnly.FromDateTime(relative);
@@ -808,6 +830,12 @@ public static class ProcessCommand
             return;
         }
 
+        // Явный диапазон начала и конца важнее грубого «утром»/«вечером».
+        if (start is not null && end is not null)
+        {
+            return;
+        }
+
         start = hints.TimeOfDayIsEnd ? null : timeOfDay;
         end = hints.TimeOfDayIsEnd ? timeOfDay : null;
     }
@@ -1003,6 +1031,8 @@ public static class ProcessCommand
 
     private readonly record struct TimeHints(
         DateTime? RelativeStart,
+        TimeOnly? ExplicitStart,
+        TimeOnly? ExplicitEnd,
         TimeOnly? TimeOfDay,
         bool TimeOfDayIsEnd);
 

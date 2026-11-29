@@ -277,6 +277,37 @@ public sealed class VoiceAssistantEndpointsTests
     }
 
     [Fact]
+    public async Task Command_ExplicitRange_OverridesModelAndTimeOfDayPhrase()
+    {
+        using var factory = new ScheduleApiFactory(Now);
+        factory.InitializeDatabase();
+
+        // Модель ошибочно зацепилась за «утром» и вернула 09:00 без конца.
+        var llm = FakeLlmFunctionCaller.Returning(
+            FakeLlmFunctionCaller.ToolCall(
+                "create_habit",
+                """{"title":"Спортзал","recurrence":"daily","start":"09:00","end":null,"reward":null,"stack_after_title":null}"""));
+
+        const string transcript = "создай привычку ходить утром в спортзал с 10 до 12";
+
+        using var host = CreateAssistantHost(factory, transcript, llm);
+        using var client = host.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/assistant/command",
+            new { text = transcript });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LifeSchedulerDbContext>();
+        var entry = await db.Schedules.SingleAsync(e => e.Title == "Спортзал");
+
+        Assert.Equal(new TimeOnly(10, 0), entry.Start);
+        Assert.Equal(new TimeOnly(12, 0), entry.End);
+    }
+
+    [Fact]
     public async Task Command_EmptyText_ReturnsValidationProblem()
     {
         using var factory = new ScheduleApiFactory(Now);

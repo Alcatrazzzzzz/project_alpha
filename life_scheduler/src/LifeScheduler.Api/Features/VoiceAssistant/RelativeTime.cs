@@ -78,6 +78,39 @@ public static partial class RelativeTime
         return true;
     }
 
+    // «с 10 до 12», «с 10:00 до 12:30», «с 9 до 18 часов» и «10:00-12:00».
+    [GeneratedRegex(
+        @"(?:^|[\s,])с\s+(?<h1>\d{1,2})(?::(?<m1>\d{2}))?(?:\s*час\w*)?\s+до\s+(?<h2>\d{1,2})(?::(?<m2>\d{2}))?(?:\s*час\w*)?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ExplicitRange();
+
+    [GeneratedRegex(
+        @"(?<h1>\d{1,2}):(?<m1>\d{2})\s*[-–—]\s*(?<h2>\d{1,2}):(?<m2>\d{2})",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ClockRange();
+
+    public static bool TryResolveRange(string text, out TimeOnly start, out TimeOnly end)
+    {
+        start = default;
+        end = default;
+
+        var match = ExplicitRange().Match(text);
+
+        if (!match.Success)
+        {
+            match = ClockRange().Match(text);
+        }
+
+        if (!match.Success
+            || !TryReadClock(match.Groups["h1"].Value, match.Groups["m1"].Value, out start)
+            || !TryReadClock(match.Groups["h2"].Value, match.Groups["m2"].Value, out end))
+        {
+            return false;
+        }
+
+        return end > start;
+    }
+
     public static bool TryResolveTimeOfDay(string text, out TimeOnly time, out bool isEnd)
     {
         foreach (var (phrase, value, end) in TimeOfDay)
@@ -93,6 +126,27 @@ public static partial class RelativeTime
         time = default;
         isEnd = false;
         return false;
+    }
+
+    private static bool TryReadClock(string hours, string minutes, out TimeOnly time)
+    {
+        time = default;
+
+        if (!int.TryParse(hours, out var hour) || hour is < 0 or > 23)
+        {
+            return false;
+        }
+
+        var minute = 0;
+
+        if (minutes.Length > 0
+            && (!int.TryParse(minutes, out minute) || minute is < 0 or > 59))
+        {
+            return false;
+        }
+
+        time = new TimeOnly(hour, minute);
+        return true;
     }
 
     private static bool TryReadNumber(string value, out double number)

@@ -41,6 +41,28 @@ public sealed class RelativeTimeTests
     }
 
     [Theory]
+    [InlineData("создай привычку ходить утром в спортзал с 10 до 12", 10, 0, 12, 0)]
+    [InlineData("встреча с 10:30 до 12:15", 10, 30, 12, 15)]
+    [InlineData("с 9 до 18 часов", 9, 0, 18, 0)]
+    [InlineData("созвон 10:00-12:00", 10, 0, 12, 0)]
+    public void TryResolveRange_ExplicitRanges(string text, int startHour, int startMinute, int endHour, int endMinute)
+    {
+        Assert.True(RelativeTime.TryResolveRange(text, out var start, out var end));
+        Assert.Equal(new TimeOnly(startHour, startMinute), start);
+        Assert.Equal(new TimeOnly(endHour, endMinute), end);
+    }
+
+    [Theory]
+    [InlineData("встреча завтра в 15:00")]
+    [InlineData("позвонить через час")]
+    [InlineData("встреча до обеда")]
+    [InlineData("прогулка вечером")]
+    public void TryResolveRange_WithoutRange_ReturnsFalse(string text)
+    {
+        Assert.False(RelativeTime.TryResolveRange(text, out _, out _));
+    }
+
+    [Theory]
     [InlineData("отметь планёрку")]
     [InlineData("встреча завтра в 15:00")]
     [InlineData("какие у меня привычки")]
