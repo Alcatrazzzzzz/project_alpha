@@ -69,19 +69,24 @@ cd src/Web && npm install && npm run dev
 ## Kafka
 
 API публикует изменения Schedule в топик `schedule.events` через Confluent.Kafka:
-`created`, `updated`, `completed`, `uncompleted`, `deleted`. Топик создаётся
-корневым `compose.yaml` (`docker compose up -d`).
+`created`, `updated`, `completed`, `uncompleted`, `deleted`. Фоновый consumer читает
+подтверждения e_brain из `schedule.sync` и проставляет записи отметку
+`memorySyncedAt`, по которой в календаре и карточках привычек показывается иконка
+«Сохранено в памяти». Топики создаются корневым `compose.yaml` (`docker compose up -d`).
 
 Публикация best-effort: если Kafka недоступна, запрос всё равно завершается успешно,
 в лог пишется warning, событие теряется. Публикация ограничена
 `Kafka:PublishTimeoutMs`. Решение —
-[ADR 020](docs/decisions/020-kafka-schedule-publishing.md).
+[ADR 020](docs/decisions/020-kafka-schedule-publishing.md). Обратный поток ack и
+отметка синхронизации записи — [ADR 021](docs/decisions/021-schedule-memory-sync-ack.md).
 
 | Ключ `appsettings.json` | По умолчанию | Назначение |
 |---|---|---|
-| `Kafka:Enabled` | `true` | `false` — не публиковать события (тесты, работа без Kafka) |
+| `Kafka:Enabled` | `true` | `false` — не публиковать и не читать подтверждения (тесты, работа без Kafka) |
 | `Kafka:BootstrapServers` | `localhost:9092` | адрес брокера |
 | `Kafka:Topic` | `schedule.events` | топик событий |
+| `Kafka:SyncTopic` | `schedule.sync` | топик подтверждений e_brain |
+| `Kafka:SyncConsumerGroup` | `life_scheduler.schedule-sync` | группа consumer'а подтверждений |
 | `Kafka:PublishTimeoutMs` | `3000` | таймаут одной публикации |
 
 ## Календарь
@@ -177,8 +182,9 @@ curl -s -X POST http://localhost:5148/api/assistant/command \
 
 Архитектурные решения и компромиссы — в [`docs/decisions/`](docs/decisions/) (ADR-lite:
 контекст, решение, альтернативы, последствия). Например,
-[019 — иконки записей](docs/decisions/019-entry-icons.md) и
-[020 — публикация изменений в Kafka](docs/decisions/020-kafka-schedule-publishing.md).
+[019 — иконки записей](docs/decisions/019-entry-icons.md),
+[020 — публикация изменений в Kafka](docs/decisions/020-kafka-schedule-publishing.md),
+[021 — отметка синхронизации с памятью](docs/decisions/021-schedule-memory-sync-ack.md).
 Реестр найденных и исправленных багов — в [`docs/bugs.md`](docs/bugs.md).
 
 ## Тесты

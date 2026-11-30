@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using LifeScheduler.Api.Features.Completion;
 using LifeScheduler.Api.Features.Habits;
 using LifeScheduler.Api.Shared.Data;
+using LifeScheduler.Api.Shared.Kafka;
 using LifeScheduler.Tests.Support;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LifeScheduler.Tests.Features.Habits;
 
@@ -123,5 +125,41 @@ public sealed class HabitEndpointsTests
         var response = await client.GetAsync("/api/habits?days=3");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListHabits_ReturnsMemorySyncedAtAfterAck()
+    {
+        using var factory = new ScheduleApiFactory(Now);
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+
+        var id = await ScheduleTestHelpers.CreateEntryAsync(
+            client, "Зарядка", Today,
+            recurrence: ScheduleRecurrence.Daily, kind: ScheduleKind.Habit);
+
+        var published = Assert.Single(factory.EventPublisher.Messages);
+        var storedAt = Now.AddMinutes(1);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var processor = scope.ServiceProvider.GetRequiredService<ScheduleSyncAckProcessor>();
+            await processor.ApplyAsync(
+                new ScheduleSyncAck(
+                    published.EventId,
+                    published.EventType,
+                    "e_brain.schedule",
+                    id.ToString("D"),
+                    storedAt,
+                    "inserted"),
+                CancellationToken.None);
+        }
+
+        var response = await client.GetFromJsonAsync<ListHabits.Response>(
+            "/api/habits?days=7", ScheduleTestHelpers.JsonOptions);
+
+        Assert.NotNull(response);
+        var habit = Assert.Single(response.Habits);
+        Assert.Equal(storedAt, habit.MemorySyncedAt);
     }
 }

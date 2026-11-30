@@ -30,6 +30,8 @@ export interface HabitSummary {
   todayDone: boolean
   completionRate: number | null
   days: HabitDayStatus[]
+  // Когда e_brain подтвердил сохранение записи; null — ещё не синхронизировано.
+  memorySyncedAt: string | null
 }
 
 export interface HabitsResponse {

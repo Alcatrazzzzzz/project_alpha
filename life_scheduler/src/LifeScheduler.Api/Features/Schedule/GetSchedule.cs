@@ -29,6 +29,7 @@ public static class GetSchedule
         ScheduleRecurrence Recurrence,
         ScheduleKind Kind,
         DateTimeOffset? CompletedAt,
+        DateTimeOffset? MemorySyncedAt,
         string? Reward,
         Guid? StackAfterId,
         string? StackAfterTitle,
@@ -64,6 +65,7 @@ public static class GetSchedule
                 e.Recurrence,
                 e.Kind,
                 e.CompletedAt,
+                e.MemorySyncedAt,
                 e.Reward,
                 e.StackAfterId,
             })
@@ -145,6 +147,7 @@ public static class GetSchedule
             entry.Recurrence,
             entry.Kind,
             entry.CompletedAt,
+            entry.MemorySyncedAt,
             entry.Reward,
             entry.StackAfterId,
             stackAfterTitle,

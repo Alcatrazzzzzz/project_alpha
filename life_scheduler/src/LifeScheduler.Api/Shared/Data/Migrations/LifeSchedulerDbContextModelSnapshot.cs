@@ -114,6 +114,12 @@ namespace LifeScheduler.Api.Shared.Data.Migrations
                         .HasColumnType("TEXT")
                         .HasDefaultValue("Event");
 
+                    b.Property<Guid?>("LastPublishedEventId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("MemorySyncedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");

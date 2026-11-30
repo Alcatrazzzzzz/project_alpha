@@ -1,11 +1,11 @@
 import { useState, type ChangeEvent } from 'react'
-import { Download, FileImage, FileText, Flame, Paperclip, Pencil, Repeat, Trash2 } from 'lucide-react'
+import { Database, Download, FileImage, FileText, Flame, Paperclip, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { attachmentDownloadUrl } from '../api'
 import { EntryIcon } from '../../../components/ui/EntryIcon'
 import type { HabitDay, ScheduleEntry, ScheduleKind, ScheduleRecurrence } from '../api'
 import { attachmentPreviewKind } from '../attachmentPreview'
 import { MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES } from '../attachmentLimits'
-import { formatFullDate, formatTimeRange, parseDateString } from '../calendar'
+import { formatDateTime, formatFullDate, formatTimeRange, parseDateString } from '../calendar'
 import { formatFileSize } from '../format'
 import {
   useAddAttachment,
@@ -167,6 +167,15 @@ export function ScheduleDetailsDialog({ entry, onClose }: ScheduleDetailsDialogP
               <div>
                 <dt>Повторение</dt>
                 <dd>{RECURRENCE_LABELS[entry.recurrence]}</dd>
+              </div>
+            )}
+            {detail.data?.memorySyncedAt && (
+              <div>
+                <dt>Память</dt>
+                <dd className="entry-details__synced">
+                  <Database size={14} strokeWidth={1.5} aria-hidden="true" />
+                  Сохранено {formatDateTime(detail.data.memorySyncedAt)}
+                </dd>
               </div>
             )}
           </dl>

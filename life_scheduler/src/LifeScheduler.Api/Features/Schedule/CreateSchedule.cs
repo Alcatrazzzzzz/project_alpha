@@ -88,13 +88,14 @@ public static class CreateSchedule
             CreatedAt = time.GetUtcNow(),
         };
 
+        var message = ScheduleEventMessageFactory.Create(
+            ScheduleEventType.Created, entry, time.GetUtcNow(), time.LocalTimeZone);
+        entry.LastPublishedEventId = message.EventId;
+
         db.Schedules.Add(entry);
         await db.SaveChangesAsync(ct);
 
-        await publisher.PublishAsync(
-            ScheduleEventMessageFactory.Create(
-                ScheduleEventType.Created, entry, time.GetUtcNow(), time.LocalTimeZone),
-            ct);
+        await publisher.PublishAsync(message, ct);
 
         var response = new Response(
             entry.Id,

@@ -44,6 +44,13 @@ services:
         --topic schedule.events
         --partitions 1
         --replication-factor 1
+        &&
+        /opt/kafka/bin/kafka-topics.sh
+        --bootstrap-server kafka:19092
+        --create --if-not-exists
+        --topic schedule.sync
+        --partitions 1
+        --replication-factor 1
 
 volumes:
   kafka-data:

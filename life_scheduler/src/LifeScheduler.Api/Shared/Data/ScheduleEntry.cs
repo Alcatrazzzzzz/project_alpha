@@ -45,5 +45,11 @@ public sealed class ScheduleEntry
     public DateTimeOffset? ArchivedAt { get; set; }
     // Заполняется только для Task в момент отметки выполнения.
     public DateTimeOffset? CompletedAt { get; set; }
+    // Идентификатор последнего опубликованного в Kafka события. Ack с другим id
+    // пришёл на устаревшую версию записи и игнорируется.
+    public Guid? LastPublishedEventId { get; set; }
+    // Когда e_brain подтвердил сохранение последней опубликованной версии.
+    // null — текущая версия ещё не сохранена в памяти.
+    public DateTimeOffset? MemorySyncedAt { get; set; }
     public DateTimeOffset CreatedAt { get; init; }
 }

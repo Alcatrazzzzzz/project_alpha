@@ -37,6 +37,7 @@ function habit(
     todayDone: false,
     completionRate: null,
     days: [],
+    memorySyncedAt: null,
     ...overrides,
   }
 }

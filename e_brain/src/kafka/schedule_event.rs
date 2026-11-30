@@ -1,10 +1,11 @@
 //! Schedule event contract and its application to the memory store.
 
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
+use crate::kafka::producer::{self, ACK_SOURCE, ScheduleAck};
 use crate::kafka::store::{self, ApplyOutcome};
 use crate::shared::embedding::Embedder;
 use crate::shared::error::AppError;
@@ -12,7 +13,7 @@ use crate::shared::models::MemoryEmbedding;
 use crate::shared::state::AppState;
 
 /// Kind of change published by the scheduler.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ScheduleEventType {
     /// A schedule entry was created.
@@ -74,13 +75,14 @@ pub(crate) struct ScheduleSnapshot {
     pub(crate) completed_at: Option<DateTime<Utc>>,
 }
 
-/// Parses and applies one Kafka message.
+/// Parses and applies one Kafka message, then confirms it back to the scheduler.
 ///
 /// # Errors
 ///
 /// Returns [`AppError::Serialization`] for malformed JSON,
-/// [`AppError::BadRequest`] for contract violations, and [`AppError::Database`]
-/// when the event cannot be stored.
+/// [`AppError::BadRequest`] for contract violations, [`AppError::Database`]
+/// when the event cannot be stored, and [`AppError::Kafka`] when the
+/// acknowledgement cannot be delivered.
 pub(crate) async fn handle_schedule_event(
     state: &AppState,
     payload: &[u8],
@@ -94,7 +96,29 @@ pub(crate) async fn handle_schedule_event(
         "received schedule event"
     );
     validate(&message)?;
-    apply_schedule_event(&state.db, &state.embedder, &message, &value).await
+    let outcome = apply_schedule_event(&state.db, &state.embedder, &message, &value).await?;
+    publish_ack(state, &message, outcome).await?;
+    Ok(outcome)
+}
+
+/// Confirms a durable event back to the scheduler.
+///
+/// A failed acknowledgement returns an error so the offset is not committed and
+/// the event is replayed; applying an event twice is idempotent.
+async fn publish_ack(
+    state: &AppState,
+    message: &ScheduleEventMessage,
+    outcome: ApplyOutcome,
+) -> Result<(), AppError> {
+    let ack = ScheduleAck {
+        event_id: message.event_id,
+        event_type: message.event_type,
+        source: ACK_SOURCE,
+        source_ref: message.source_ref.clone(),
+        stored_at: Utc::now(),
+        outcome,
+    };
+    producer::publish_ack(&state.ack_producer, &state.ack_topic, &ack).await
 }
 
 /// Applies a validated event: upserts it, or deletes it unless historical.

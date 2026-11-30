@@ -78,6 +78,7 @@
 | [018](life_scheduler/docs/decisions/018-calendar-kind-filter.md) | Фильтр календаря по типу записи |
 | [019](life_scheduler/docs/decisions/019-entry-icons.md) | Иконки для событий, задач и привычек |
 | [020](life_scheduler/docs/decisions/020-kafka-schedule-publishing.md) | Публикация изменений Schedule в Kafka |
+| [021](life_scheduler/docs/decisions/021-schedule-memory-sync-ack.md) | Отметка синхронизации записи с памятью |
 
 ## Структура репозитория
 
@@ -93,18 +94,15 @@ project_alpha/
 │   ├── src/                     # Rust: features/, shared/, kafka/
 │   ├── migrations/              # SQLx-миграции
 │   └── docs/                    # ADR
-├── compose.yaml                 # Kafka (KRaft) + создание топика schedule.events
+├── compose.yaml                 # Kafka (KRaft) + создание топиков schedule.events и schedule.sync
 ├── scripts/                     # dev.ps1: запуск обоих проектов
 └── docs/sessions/               # логи сессий разработки
 ```
 
 ## Запуск всех сервисов
 
-Сначала поднимите Kafka (нужен Docker Desktop):
-
-```bash
-docker compose up -d
-```
+Нужен Docker Desktop: скрипт сам поднимает Kafka и создаёт топики. Если Docker
+недоступен, он предупредит и продолжит запуск без брокера.
 
 ```powershell
 ./scripts/dev.ps1
@@ -113,10 +111,11 @@ docker compose up -d
 powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1
 ```
 
-Скрипт запускает `life_scheduler/scripts/dev.ps1` и `e_brain/scripts/dev.ps1`
-одновременно; Ctrl+C останавливает оба дерева процессов и освобождает порты.
-`-NoBrowser` и `-NoLocalAi` уходят в life_scheduler, `-CheckOnly` — в оба скрипта,
-адрес e_brain меняется через `-EBrainBindAddr`.
+Скрипт обновляет Kafka (`docker compose up`) и прогоняет `kafka-init`, затем запускает
+`life_scheduler/scripts/dev.ps1` и `e_brain/scripts/dev.ps1` одновременно; Ctrl+C
+останавливает оба дерева процессов и освобождает порты. `-SkipBroker` пропускает
+обновление Kafka, `-NoBrowser` и `-NoLocalAi` уходят в life_scheduler, `-CheckOnly` —
+в оба скрипта, адрес e_brain меняется через `-EBrainBindAddr`.
 
 ## API life_scheduler
 
@@ -189,7 +188,7 @@ npm run e2e
 | HTTP | Rust 1.88+, Axum 0.8, Tokio |
 | Данные | SQLite + SQLx 0.9: runtime-запросы, встроенные миграции |
 | Локальный AI | fastembed-rs, `multilingual-e5-small` (384 `f32`) |
-| Kafka | rdkafka, топик `schedule.events` |
+| Kafka | rdkafka, топики `schedule.events` и `schedule.sync` |
 | Ошибки и логи | thiserror, tracing |
 
 ### Структура
@@ -208,7 +207,9 @@ npm run e2e
 | `POST` | `/events` | сохранить событие вручную и посчитать embedding |
 
 Изменения Schedule приходят consumer'ом из `schedule.events`: upsert по
-`source + source_ref`, удаление не применяется к историческим записям.
+`source + source_ref`, удаление не применяется к историческим записям. После
+сохранения событие подтверждается в `schedule.sync`, и запись в планировщике
+получает отметку синхронизации.
 
 ### Запуск
 
@@ -223,6 +224,7 @@ EMBEDDING_MODEL=multilingual-e5-small \
 BIND_ADDR=127.0.0.1:8081 \
 KAFKA_BROKERS=localhost:9092 \
 KAFKA_TOPIC=schedule.events \
+KAFKA_SYNC_TOPIC=schedule.sync \
 KAFKA_GROUP_ID=e_brain \
 cargo run
 ```
@@ -247,6 +249,7 @@ cargo fmt --check
 | [003](e_brain/docs/decisions/003-best-effort-embeddings.md) | Best-effort эмбеддинги |
 | [004](e_brain/docs/decisions/004-kafka-schedule-events.md) | Приём событий Schedule из Kafka |
 | [005](e_brain/docs/decisions/005-hybrid-memory-search.md) | Гибридный поиск по памяти |
+| [006](e_brain/docs/decisions/006-schedule-sync-acknowledgements.md) | Подтверждение сохранения Schedule в Kafka |
 
 ## Документация
 

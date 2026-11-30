@@ -413,6 +413,25 @@
   color: var(--color-accent);
 }
 
+/* Отметка сохранения в памяти e_brain */
+
+.week-chip .entry-synced,
+.week-event .entry-synced,
+.month-chip .entry-synced {
+  margin-left: auto;
+}
+
+.entry-past + .entry-synced,
+.entry-result + .entry-synced,
+.entry-repeat + .entry-synced,
+.streak-badge + .entry-synced {
+  margin-left: 0;
+}
+
+.month-chip .entry-synced {
+  align-self: center;
+}
+
 .icon-accent {
   color: var(--color-accent);
 }
@@ -777,6 +796,13 @@
 .entry-details__meta dd {
   margin: 0;
   color: var(--color-text);
+}
+
+.entry-details__synced {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--color-text-secondary);
 }
 
 .entry-details__notes {

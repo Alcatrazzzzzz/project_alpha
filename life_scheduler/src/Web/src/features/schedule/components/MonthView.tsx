@@ -10,6 +10,7 @@ import {
   toDateString,
 } from '../calendar'
 import { EntryMark } from './EntryMark'
+import { SyncedMark } from '../../../components/ui/SyncedMark'
 
 interface MonthViewProps {
   anchor: Date
@@ -88,6 +89,7 @@ export function MonthView({ anchor, days, entries, now, onCreateAt, onEntryClick
                           aria-label="Повторяется"
                         />
                       )}
+                      <SyncedMark synced={entry.memorySyncedAt != null} />
                     </button>
                   )
                 })}

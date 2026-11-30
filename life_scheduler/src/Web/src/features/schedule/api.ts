@@ -29,6 +29,8 @@ export interface ScheduleEntry {
   result?: ScheduleResult
   // Текущая серия привычки; приходит только на сегодняшнем вхождении.
   streak?: number | null
+  // Когда e_brain подтвердил сохранение последней версии; null — ещё не синхронизировано.
+  memorySyncedAt?: string | null
 }
 
 export interface HabitDay {

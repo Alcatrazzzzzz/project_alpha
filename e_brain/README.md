@@ -18,26 +18,32 @@
 
 ## Kafka
 
-e_brain читает изменения Schedule из топика `schedule.events`. Kafka поднимается
-корневым `compose.yaml`, там же создаётся топик:
+e_brain читает изменения Schedule из топика `schedule.events`, а после успешного
+сохранения подтверждает его в топике `schedule.sync`. Kafka поднимается
+корневым `compose.yaml`, там же создаются оба топика:
 
 ```bash
 docker compose up -d
 ```
 
-Переменные окружения consumer'а (значения по умолчанию):
+Переменные окружения consumer'а и producer'а подтверждений (значения по умолчанию):
 
 | Переменная | По умолчанию |
 |---|---|
 | `KAFKA_BROKERS` | `localhost:9092` |
 | `KAFKA_TOPIC` | `schedule.events` |
+| `KAFKA_SYNC_TOPIC` | `schedule.sync` |
 | `KAFKA_GROUP_ID` | `e_brain` |
 
 Consumer делает upsert по `source + source_ref`, поэтому повторная доставка не
 создаёт дубль. Удаление не применяется к историческим записям (`status = Archived`
-или заполненный `completedAt`). При недоступной Kafka consumer ретраит с backoff
+или заполненный `completedAt`). После сохранения событие подтверждается в
+`schedule.sync` (`eventId`, `sourceRef`, `storedAt`), и планировщик помечает запись
+синхронизированной. Сбой подтверждения не коммитит offset: событие переигрывается
+идемпотентно. При недоступной Kafka consumer ретраит с backoff
 1→30 с, `/health` отдаёт `"kafka": "error"`, а HTTP-сервис продолжает работать.
-Решение — [ADR 004](docs/decisions/004-kafka-schedule-events.md).
+Решение — [ADR 004](docs/decisions/004-kafka-schedule-events.md). Публикация
+подтверждений в `schedule.sync` — [ADR 006](docs/decisions/006-schedule-sync-acknowledgements.md).
 
 Сборка `rdkafka` требует CMake (librdkafka собирается локально).
 
@@ -55,3 +61,4 @@ Consumer делает upsert по `source + source_ref`, поэтому повт
 - [ADR 003 — Best-effort эмбеддинги](docs/decisions/003-best-effort-embeddings.md)
 - [ADR 004 — Приём событий Schedule из Kafka](docs/decisions/004-kafka-schedule-events.md)
 - [ADR 005 — Гибридный поиск по памяти](docs/decisions/005-hybrid-memory-search.md)
+- [ADR 006 — Подтверждение сохранения Schedule в Kafka](docs/decisions/006-schedule-sync-acknowledgements.md)

@@ -28,6 +28,8 @@ public static class UncompleteSchedule
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
+        ScheduleEventMessage? message = null;
+
         if (entry.Kind == ScheduleKind.Task)
         {
             entry.CompletedAt = null;
@@ -40,6 +42,11 @@ public static class UncompleteSchedule
 
             entry.Status = missed ? ScheduleStatus.Archived : ScheduleStatus.Active;
             entry.ArchivedAt = missed ? entry.ArchivedAt ?? time.GetUtcNow() : null;
+
+            message = ScheduleEventMessageFactory.Create(
+                ScheduleEventType.Uncompleted, entry, time.GetUtcNow(), time.LocalTimeZone);
+            entry.LastPublishedEventId = message.EventId;
+            entry.MemorySyncedAt = null;
         }
         else
         {
@@ -52,13 +59,8 @@ public static class UncompleteSchedule
 
         await db.SaveChangesAsync(ct);
 
-        if (entry.Kind == ScheduleKind.Task)
-        {
-            await publisher.PublishAsync(
-                ScheduleEventMessageFactory.Create(
-                    ScheduleEventType.Uncompleted, entry, time.GetUtcNow(), time.LocalTimeZone),
-                ct);
-        }
+        if (message is not null)
+            await publisher.PublishAsync(message, ct);
 
         return TypedResults.NoContent();
     }

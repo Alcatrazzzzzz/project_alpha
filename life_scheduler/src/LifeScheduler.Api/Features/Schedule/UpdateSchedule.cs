@@ -111,12 +111,15 @@ public static class UpdateSchedule
         entry.Status = isPast ? ScheduleStatus.Archived : ScheduleStatus.Active;
         entry.ArchivedAt = isPast ? entry.ArchivedAt ?? time.GetUtcNow() : null;
 
+        var message = ScheduleEventMessageFactory.Create(
+            ScheduleEventType.Updated, entry, time.GetUtcNow(), time.LocalTimeZone);
+        entry.LastPublishedEventId = message.EventId;
+        // Изменённая версия ещё не сохранена в памяти — маркер снимается до ack.
+        entry.MemorySyncedAt = null;
+
         await db.SaveChangesAsync(ct);
 
-        await publisher.PublishAsync(
-            ScheduleEventMessageFactory.Create(
-                ScheduleEventType.Updated, entry, time.GetUtcNow(), time.LocalTimeZone),
-            ct);
+        await publisher.PublishAsync(message, ct);
 
         return TypedResults.NoContent();
     }

@@ -27,6 +27,9 @@ import { invalidatePlanningData } from '../../lib/invalidatePlanningData'
 const PREFETCH_MONTHS_AHEAD = 12
 const PREFETCH_MONTHS_BEHIND = 3
 const CHUNK_STALE_MS = 5 * 60_000
+// Отметку синхронизации проставляет фоновый consumer после ack из e_brain,
+// поэтому открытые данные периодически перечитываются.
+const SYNC_POLL_MS = 15_000
 
 export const scheduleKeys = {
   all: ['schedule'] as const,
@@ -89,6 +92,8 @@ function scheduleChunkOptions(month: Date) {
     queryKey: scheduleKeys.list(range.from, range.to),
     queryFn: () => listSchedules(range.from, range.to),
     staleTime: CHUNK_STALE_MS,
+    // Опрос идёт только у смонтированных (видимых) месяцев.
+    refetchInterval: SYNC_POLL_MS,
   }
 }
 
@@ -188,6 +193,7 @@ export function useSchedule(id: string, date?: string, enabled = true) {
     queryKey: [...scheduleKeys.detail(id), date ?? null],
     queryFn: () => getSchedule(id, date),
     enabled,
+    refetchInterval: SYNC_POLL_MS,
   })
 }
 

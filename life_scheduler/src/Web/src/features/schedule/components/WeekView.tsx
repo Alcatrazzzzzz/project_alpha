@@ -22,6 +22,7 @@ import {
 } from '../calendar'
 import { NOW_TICK_MS } from '../useNow'
 import { EntryMark } from './EntryMark'
+import { SyncedMark } from '../../../components/ui/SyncedMark'
 
 interface WeekViewProps {
   days: Date[]
@@ -120,6 +121,7 @@ export function WeekView({ days, entries, now, onCreateAt, onEntryClick }: WeekV
                             aria-label="Повторяется"
                           />
                         )}
+                        <SyncedMark synced={entry.memorySyncedAt != null} />
                       </button>
                     )
                   })}
@@ -207,6 +209,7 @@ export function WeekView({ days, entries, now, onCreateAt, onEntryClick }: WeekV
                           aria-label="Повторяется"
                         />
                       )}
+                      <SyncedMark synced={entry.memorySyncedAt != null} />
                     </span>
                     <span className="week-event__title">
                       <EntryIcon icon={entry.icon} kind={entry.kind} />

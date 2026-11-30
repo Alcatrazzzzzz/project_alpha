@@ -4,6 +4,7 @@ param(
   [switch] $NoBrowser,
   [switch] $NoLocalAi,
   [switch] $CheckOnly,
+  [switch] $SkipBroker,
   [string] $EBrainBindAddr = '127.0.0.1:8081'
 )
 
@@ -24,6 +25,56 @@ foreach ($script in @($lifeScript, $brainScript)) {
   if (-not (Test-Path -LiteralPath $script)) {
     Write-Host "Не найден $script" -ForegroundColor Red
     exit 1
+  }
+}
+
+function Get-DockerCommand {
+  $command = Get-Command docker -ErrorAction SilentlyContinue
+  if ($command) { return $command.Source }
+
+  # Docker Desktop может быть установлен, но не добавлен в PATH текущей оболочки.
+  $fallback = Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin\docker.exe'
+  if (Test-Path -LiteralPath $fallback) { return $fallback }
+
+  return $null
+}
+
+# Поднимает Kafka и прогоняет kafka-init, чтобы топики существовали даже после
+# пересоздания тома или правки compose.yaml. One-shot kafka-init не перезапускается
+# сам, поэтому вызываем его через `compose run`.
+function Invoke-BrokerUpdate {
+  if ($SkipBroker) {
+    Write-Host 'Kafka не обновляется (-SkipBroker).' -ForegroundColor Yellow
+    return
+  }
+
+  $docker = Get-DockerCommand
+  if (-not $docker) {
+    Write-Host 'Docker не найден: Kafka не запущена.' -ForegroundColor Yellow
+    Write-Host 'Планировщик продолжит работу, публикация и e_brain будут ждать брокера.' -ForegroundColor Yellow
+    return
+  }
+
+  Push-Location $root
+  try {
+    Write-Host 'Обновляю Kafka и создаю топики...' -ForegroundColor Cyan
+
+    & $docker compose up -d --wait --wait-timeout 60 kafka
+    if ($LASTEXITCODE -ne 0) {
+      throw "docker compose up завершился с кодом $LASTEXITCODE"
+    }
+
+    & $docker compose run --rm --no-deps kafka-init
+    if ($LASTEXITCODE -ne 0) {
+      throw "kafka-init завершился с кодом $LASTEXITCODE"
+    }
+  }
+  catch {
+    Write-Host "Kafka не обновилась: $_" -ForegroundColor Yellow
+    Write-Host 'Продолжаю запуск без гарантии брокера.' -ForegroundColor Yellow
+  }
+  finally {
+    Pop-Location
   }
 }
 
@@ -72,8 +123,12 @@ function Start-DevScript([string[]] $arguments) {
 }
 
 if ($CheckOnly) {
+  if (-not $SkipBroker -and -not (Get-DockerCommand)) {
+    Write-Host 'Docker не найден: при обычном запуске Kafka не поднимется.' -ForegroundColor Yellow
+  }
   Write-Host 'Проверяю конфигурацию life_scheduler и e_brain...' -ForegroundColor Cyan
 } else {
+  Invoke-BrokerUpdate
   Write-Host 'Запускаю life_scheduler и e_brain...' -ForegroundColor Cyan
   Write-Host 'life_scheduler: API http://localhost:5148, Web http://localhost:5173' -ForegroundColor Cyan
   Write-Host "e_brain: http://$EBrainBindAddr" -ForegroundColor Cyan

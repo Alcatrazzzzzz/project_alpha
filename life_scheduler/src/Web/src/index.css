@@ -190,6 +190,12 @@ p {
   color: var(--color-text-secondary);
 }
 
+/* Отметка сохранения записи в памяти e_brain */
+.entry-synced {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
 .month-chip .entry-icon,
 .week-chip .entry-icon {
   align-self: center;

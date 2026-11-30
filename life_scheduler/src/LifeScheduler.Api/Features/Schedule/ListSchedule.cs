@@ -20,7 +20,8 @@ public static class ListSchedule
         ScheduleKind Kind,
         ScheduleResult Result,
         int AttachmentCount,
-        int? Streak);
+        int? Streak,
+        DateTimeOffset? MemorySyncedAt);
 
     public static async Task<Ok<IReadOnlyList<Response>>> Handle(
         DateOnly? from,
@@ -56,7 +57,8 @@ public static class ListSchedule
                 ScheduleResult.None,
                 db.Set<ScheduleAttachment>()
                     .Count(a => a.ScheduleEntryId == e.Id && a.Status == AttachmentStatus.Ready),
-                null))
+                null,
+                e.MemorySyncedAt))
             .ToListAsync(ct);
 
         if (from is null || to is null)
@@ -115,7 +117,8 @@ public static class ListSchedule
                     : ScheduleResult.None,
                 db.Set<ScheduleAttachment>()
                     .Count(a => a.ScheduleEntryId == e.Id && a.Status == AttachmentStatus.Ready),
-                null))
+                null,
+                e.MemorySyncedAt))
             .ToListAsync(ct);
 
         return TypedResults.Ok<IReadOnlyList<Response>>(Order(activeItems.Concat(archived)));

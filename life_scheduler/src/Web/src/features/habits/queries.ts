@@ -20,6 +20,8 @@ export function useHabits() {
     queryKey: habitKeys.list(),
     queryFn: () => listHabits(),
     staleTime: 60_000,
+    // Отметку синхронизации проставляет фоновый consumer после ack из e_brain.
+    refetchInterval: 15_000,
   })
 }
 

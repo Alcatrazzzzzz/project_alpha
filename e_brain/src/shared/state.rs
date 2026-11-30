@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use rdkafka::producer::FutureProducer;
 use sqlx::SqlitePool;
 
 use crate::shared::embedding::Embedder;
@@ -16,6 +17,10 @@ pub(crate) struct AppState {
     pub(crate) embedder: Embedder,
     /// Whether the Kafka consumer currently has a working connection.
     pub(crate) kafka_connected: Arc<AtomicBool>,
+    /// Producer used to confirm stored schedule events back to the scheduler.
+    pub(crate) ack_producer: FutureProducer,
+    /// Topic acknowledgements are published to.
+    pub(crate) ack_topic: String,
 }
 
 // Axum requires state to be `Send + Sync + 'static`; fail at compile time if that regresses.

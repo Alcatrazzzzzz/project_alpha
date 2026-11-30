@@ -11,7 +11,8 @@
 - Тесты: xUnit (бэкенд), Vitest + Playwright (фронтенд/E2E)
 - Аутентификация / кэширование: пока не используются.
 - Messaging: Kafka producer в `Shared/Kafka/` публикует изменения Schedule
-  (best-effort, недоступность брокера не ломает запрос).
+  (best-effort, недоступность брокера не ломает запрос), а фоновый consumer читает
+  подтверждения e_brain из `schedule.sync` и проставляет `MemorySyncedAt`.
 
 ## Структура
 

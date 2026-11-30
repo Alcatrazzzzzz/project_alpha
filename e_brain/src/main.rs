@@ -16,6 +16,7 @@ use tracing_subscriber::EnvFilter;
 use crate::config::Config;
 use crate::features::{capture_event, health, search_memory};
 use crate::kafka::consumer::run_consumer;
+use crate::kafka::producer::build_producer;
 use crate::shared::embedding::Embedder;
 use crate::shared::error::AppError;
 use crate::shared::state::AppState;
@@ -58,6 +59,7 @@ async fn main() -> Result<(), AppError> {
         bind_addr = %config.bind_addr,
         kafka_brokers = %config.kafka.brokers,
         kafka_topic = %config.kafka.topic,
+        kafka_sync_topic = %config.kafka.sync_topic,
         "starting e_brain"
     );
 
@@ -67,10 +69,13 @@ async fn main() -> Result<(), AppError> {
     tracing::info!("loading embedding model (the first run downloads it)");
     let embedder = Embedder::load(config.embedding_model, config.embedding_model_id).await?;
 
+    let ack_producer = build_producer(&config.kafka.brokers)?;
     let state = AppState {
         db: pool,
         embedder,
         kafka_connected: Arc::new(AtomicBool::new(false)),
+        ack_producer,
+        ack_topic: config.kafka.sync_topic.clone(),
     };
 
     let consumer_state = state.clone();

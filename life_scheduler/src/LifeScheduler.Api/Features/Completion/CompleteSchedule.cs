@@ -28,11 +28,18 @@ public static class CompleteSchedule
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
+        ScheduleEventMessage? message = null;
+
         if (entry.Kind == ScheduleKind.Task)
         {
             entry.CompletedAt ??= time.GetUtcNow();
             entry.Status = ScheduleStatus.Archived;
             entry.ArchivedAt ??= time.GetUtcNow();
+
+            message = ScheduleEventMessageFactory.Create(
+                ScheduleEventType.Completed, entry, time.GetUtcNow(), time.LocalTimeZone);
+            entry.LastPublishedEventId = message.EventId;
+            entry.MemorySyncedAt = null;
         }
         else
         {
@@ -53,13 +60,8 @@ public static class CompleteSchedule
 
         await db.SaveChangesAsync(ct);
 
-        if (entry.Kind == ScheduleKind.Task)
-        {
-            await publisher.PublishAsync(
-                ScheduleEventMessageFactory.Create(
-                    ScheduleEventType.Completed, entry, time.GetUtcNow(), time.LocalTimeZone),
-                ct);
-        }
+        if (message is not null)
+            await publisher.PublishAsync(message, ct);
 
         return TypedResults.NoContent();
     }

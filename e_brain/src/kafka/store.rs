@@ -1,6 +1,7 @@
 //! Durable operations for schedule events received from Kafka.
 
 use chrono::Utc;
+use serde::Serialize;
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
@@ -8,7 +9,8 @@ use crate::kafka::schedule_event::{ScheduleEventMessage, ScheduleSnapshot, Sched
 use crate::shared::error::AppError;
 
 /// Result of applying one schedule event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum ApplyOutcome {
     /// A new memory event was inserted.
     Inserted,

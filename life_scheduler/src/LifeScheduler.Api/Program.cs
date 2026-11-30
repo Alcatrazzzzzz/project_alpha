@@ -27,6 +27,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddLocalAi(builder.Configuration);
 builder.Services.AddScoped<PastEntryArchiver>();
 builder.Services.AddHostedService<HistoryArchiverService>();
+builder.Services.AddHostedService<ScheduleSyncConsumer>();
 
 var app = builder.Build();
 

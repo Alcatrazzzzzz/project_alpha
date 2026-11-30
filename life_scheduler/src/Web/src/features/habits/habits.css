@@ -343,6 +343,10 @@
   font-weight: var(--font-weight-display);
 }
 
+.habit-card__title-wrap .entry-synced {
+  margin-left: var(--space-1);
+}
+
 .habit-card__streak {
   display: flex;
   flex-direction: column;

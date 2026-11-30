@@ -196,6 +196,12 @@ export function formatFullDate(date: Date): string {
   return `${WEEKDAYS_LONG[date.getDay()]}, ${formatDayMonth(date)} ${date.getFullYear()}`
 }
 
+/** Дата и время в локальной зоне: «30 ноября 2026, 21:55». */
+export function formatDateTime(value: string): string {
+  const date = new Date(value)
+  return `${formatDayMonth(date)} ${date.getFullYear()}, ${formatClock(date)}`
+}
+
 export function formatWeekTitle(anchor: Date): string {
   const days = weekDays(anchor)
   const start = days[0]

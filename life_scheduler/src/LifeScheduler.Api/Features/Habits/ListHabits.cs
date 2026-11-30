@@ -34,7 +34,8 @@ public static class ListHabits
         bool TodayScheduled,
         bool TodayDone,
         double? CompletionRate,
-        IReadOnlyList<DayResponse> Days);
+        IReadOnlyList<DayResponse> Days,
+        DateTimeOffset? MemorySyncedAt);
 
     public sealed record Response(DateOnly Today, IReadOnlyList<HabitResponse> Habits);
 
@@ -79,6 +80,7 @@ public static class ListHabits
                 h.Recurrence,
                 h.Reward,
                 h.StackAfterId,
+                h.MemorySyncedAt,
             })
             .ToListAsync(ct);
 
@@ -137,7 +139,8 @@ public static class ListHabits
                     habit.Date, habit.Recurrence, completed, from, to, today),
                 HabitStatistics.Window(habit.Date, habit.Recurrence, completed, from, to)
                     .Select(day => new DayResponse(day.Date, day.Scheduled, day.Completed))
-                    .ToList()));
+                    .ToList(),
+                habit.MemorySyncedAt));
         }
 
         return TypedResults.Ok(new Response(
