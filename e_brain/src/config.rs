@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 
 use fastembed::EmbeddingModel;
 
+use crate::kafka::config::KafkaConfig;
 use crate::shared::error::AppError;
 
 /// Default SQLite database used when `DATABASE_URL` is not set.
@@ -25,6 +26,8 @@ pub(crate) struct Config {
     pub(crate) embedding_model_id: &'static str,
     /// Address the HTTP server binds to.
     pub(crate) bind_addr: SocketAddr,
+    /// Kafka consumer settings.
+    pub(crate) kafka: KafkaConfig,
 }
 
 impl Config {
@@ -52,6 +55,7 @@ impl Config {
             embedding_model,
             embedding_model_id,
             bind_addr,
+            kafka: KafkaConfig::from_env(),
         })
     }
 }

@@ -1,4 +1,5 @@
 using LifeScheduler.Api.Shared.Data;
+using LifeScheduler.Api.Shared.Kafka;
 using LifeScheduler.Api.Shared.Storage;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,8 @@ public static class DeleteSchedule
         Guid id,
         LifeSchedulerDbContext db,
         IFileStorage storage,
+        TimeProvider time,
+        IScheduleEventPublisher publisher,
         ILogger<ScheduleEntry> logger,
         CancellationToken ct)
     {
@@ -27,6 +30,11 @@ public static class DeleteSchedule
 
         db.Schedules.Remove(entry);
         await db.SaveChangesAsync(ct);
+
+        await publisher.PublishAsync(
+            ScheduleEventMessageFactory.Create(
+                ScheduleEventType.Deleted, entry, time.GetUtcNow(), time.LocalTimeZone),
+            ct);
 
         foreach (var storageKey in storageKeys)
         {

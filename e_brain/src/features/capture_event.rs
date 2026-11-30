@@ -12,9 +12,6 @@ use crate::shared::error::AppError;
 use crate::shared::models::{MemoryEmbedding, MemoryEvent};
 use crate::shared::state::AppState;
 
-/// E5 models expect documents to start with this prefix; queries use `query: `.
-const DOCUMENT_PREFIX: &str = "passage: ";
-
 /// Request body for creating a memory event.
 #[derive(Debug, Deserialize)]
 pub(crate) struct CreateEventRequest {
@@ -92,7 +89,7 @@ pub(crate) async fn capture_event(
     persist_event(&state.db, &event).await?;
     tracing::info!(event_id = %event.id, "memory event stored");
 
-    let passage = format!("{DOCUMENT_PREFIX}{}\n\n{}", event.title, event.raw_content);
+    let passage = format!("{}\n\n{}", event.title, event.raw_content);
     match state.embedder.embed_document(passage).await {
         Ok(vector) => {
             let embedding = MemoryEmbedding {

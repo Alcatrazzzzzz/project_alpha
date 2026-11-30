@@ -66,6 +66,24 @@ cd src/Web && npm install && npm run dev
 модели создаются как singleton и больше не перезагружаются. Если моделей нет, приложение
 завершится с понятной ошибкой — это сделано специально.
 
+## Kafka
+
+API публикует изменения Schedule в топик `schedule.events` через Confluent.Kafka:
+`created`, `updated`, `completed`, `uncompleted`, `deleted`. Топик создаётся
+корневым `compose.yaml` (`docker compose up -d`).
+
+Публикация best-effort: если Kafka недоступна, запрос всё равно завершается успешно,
+в лог пишется warning, событие теряется. Публикация ограничена
+`Kafka:PublishTimeoutMs`. Решение —
+[ADR 020](docs/decisions/020-kafka-schedule-publishing.md).
+
+| Ключ `appsettings.json` | По умолчанию | Назначение |
+|---|---|---|
+| `Kafka:Enabled` | `true` | `false` — не публиковать события (тесты, работа без Kafka) |
+| `Kafka:BootstrapServers` | `localhost:9092` | адрес брокера |
+| `Kafka:Topic` | `schedule.events` | топик событий |
+| `Kafka:PublishTimeoutMs` | `3000` | таймаут одной публикации |
+
 ## Календарь
 
 Основной экран — неделя или месяц с записями трёх типов: события, задачи и привычки.
@@ -159,8 +177,9 @@ curl -s -X POST http://localhost:5148/api/assistant/command \
 
 Архитектурные решения и компромиссы — в [`docs/decisions/`](docs/decisions/) (ADR-lite:
 контекст, решение, альтернативы, последствия). Например,
-[019 — иконки записей](docs/decisions/019-entry-icons.md). Реестр найденных и исправленных
-багов — в [`docs/bugs.md`](docs/bugs.md).
+[019 — иконки записей](docs/decisions/019-entry-icons.md) и
+[020 — публикация изменений в Kafka](docs/decisions/020-kafka-schedule-publishing.md).
+Реестр найденных и исправленных багов — в [`docs/bugs.md`](docs/bugs.md).
 
 ## Тесты
 

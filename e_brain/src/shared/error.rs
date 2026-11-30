@@ -37,6 +37,9 @@ pub(crate) enum AppError {
     /// Binding the listener or serving requests failed.
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    /// A Kafka client operation failed.
+    #[error("kafka error: {0}")]
+    Kafka(String),
 }
 
 impl IntoResponse for AppError {

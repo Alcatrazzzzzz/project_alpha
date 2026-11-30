@@ -1,4 +1,5 @@
 using LifeScheduler.Api.Shared.Data;
+using LifeScheduler.Api.Shared.Kafka;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,7 @@ public static class CompleteSchedule
         CompleteScheduleRequest request,
         LifeSchedulerDbContext db,
         TimeProvider time,
+        IScheduleEventPublisher publisher,
         CancellationToken ct)
     {
         var entry = await db.Schedules.FirstOrDefaultAsync(e => e.Id == id, ct);
@@ -50,6 +52,14 @@ public static class CompleteSchedule
         }
 
         await db.SaveChangesAsync(ct);
+
+        if (entry.Kind == ScheduleKind.Task)
+        {
+            await publisher.PublishAsync(
+                ScheduleEventMessageFactory.Create(
+                    ScheduleEventType.Completed, entry, time.GetUtcNow(), time.LocalTimeZone),
+                ct);
+        }
 
         return TypedResults.NoContent();
     }

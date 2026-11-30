@@ -8,6 +8,7 @@ using LifeScheduler.Api.Features.Schedule;
 using LifeScheduler.Api.Features.Settings;
 using LifeScheduler.Api.Features.VoiceAssistant;
 using LifeScheduler.Api.Shared.Data;
+using LifeScheduler.Api.Shared.Kafka;
 using LifeScheduler.Api.Shared.LocalAi;
 using LifeScheduler.Api.Shared.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 var connectionString = builder.Configuration.GetConnectionString("LifeSchedulerDb");
 builder.Services.AddDbContext<LifeSchedulerDbContext>(options => options.UseSqlite(connectionString));
 builder.Services.AddFileStorage(builder.Configuration);
+builder.Services.AddKafkaPublisher(builder.Configuration);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddLocalAi(builder.Configuration);
 builder.Services.AddScoped<PastEntryArchiver>();

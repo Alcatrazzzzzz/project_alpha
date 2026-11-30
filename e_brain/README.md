@@ -16,8 +16,42 @@
 Прямой запуск без скрипта: `cargo run` из папки `e_brain/`.
 Запустить оба проекта сразу можно корневым `../scripts/dev.ps1`.
 
+## Kafka
+
+e_brain читает изменения Schedule из топика `schedule.events`. Kafka поднимается
+корневым `compose.yaml`, там же создаётся топик:
+
+```bash
+docker compose up -d
+```
+
+Переменные окружения consumer'а (значения по умолчанию):
+
+| Переменная | По умолчанию |
+|---|---|
+| `KAFKA_BROKERS` | `localhost:9092` |
+| `KAFKA_TOPIC` | `schedule.events` |
+| `KAFKA_GROUP_ID` | `e_brain` |
+
+Consumer делает upsert по `source + source_ref`, поэтому повторная доставка не
+создаёт дубль. Удаление не применяется к историческим записям (`status = Archived`
+или заполненный `completedAt`). При недоступной Kafka consumer ретраит с backoff
+1→30 с, `/health` отдаёт `"kafka": "error"`, а HTTP-сервис продолжает работать.
+Решение — [ADR 004](docs/decisions/004-kafka-schedule-events.md).
+
+Сборка `rdkafka` требует CMake (librdkafka собирается локально).
+
+## Поиск
+
+`GET /search?q=<текст>&limit=<n>` — hybrid-поиск: FTS5 с `bm25` и косинус по
+эмбеддингам, ранги объединяются reciprocal rank fusion. Если модель недоступна,
+запрос деградирует до лексического поиска. Решение —
+[ADR 005](docs/decisions/005-hybrid-memory-search.md).
+
 ## Документация
 
 - [ADR 001 — Отдельный Rust-сервис памяти](docs/decisions/001-separate-rust-memory-service.md)
 - [ADR 002 — Схема хранения событий и векторов](docs/decisions/002-event-storage-schema.md)
 - [ADR 003 — Best-effort эмбеддинги](docs/decisions/003-best-effort-embeddings.md)
+- [ADR 004 — Приём событий Schedule из Kafka](docs/decisions/004-kafka-schedule-events.md)
+- [ADR 005 — Гибридный поиск по памяти](docs/decisions/005-hybrid-memory-search.md)

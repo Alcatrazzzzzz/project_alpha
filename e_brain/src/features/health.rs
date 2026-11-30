@@ -1,4 +1,6 @@
-//! `GET /health` — liveness and database readiness.
+//! `GET /health` — liveness, database readiness, and Kafka connection state.
+
+use std::sync::atomic::Ordering;
 
 use axum::Json;
 use axum::extract::State;
@@ -16,11 +18,18 @@ pub(crate) struct HealthResponse {
     pub(crate) database: &'static str,
     /// Loaded embedding model.
     pub(crate) embedding_model: String,
+    /// Kafka consumer status.
+    pub(crate) kafka: &'static str,
 }
 
-/// `GET /health` — reports whether the database is reachable.
+/// `GET /health` — reports database and Kafka availability.
 pub(crate) async fn health(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
     let database_available = sqlx::query("SELECT 1").execute(&state.db).await.is_ok();
+    let kafka = if state.kafka_connected.load(Ordering::Relaxed) {
+        "connected"
+    } else {
+        "error"
+    };
 
     let (status_code, status, database) = if database_available {
         (StatusCode::OK, "ok", "ok")
@@ -35,6 +44,7 @@ pub(crate) async fn health(State(state): State<AppState>) -> (StatusCode, Json<H
             status,
             database,
             embedding_model: state.embedder.model_id().to_owned(),
+            kafka,
         }),
     )
 }

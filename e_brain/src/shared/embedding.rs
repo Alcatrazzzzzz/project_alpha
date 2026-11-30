@@ -42,6 +42,24 @@ impl Embedder {
     ///
     /// Returns an error if the model fails or returns no vector.
     pub(crate) async fn embed_document(&self, text: String) -> Result<Vec<f32>, AppError> {
+        self.embed(format!("passage: {text}")).await
+    }
+
+    /// Computes an embedding for a search query.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the model fails or returns no vector.
+    pub(crate) async fn embed_query(&self, text: String) -> Result<Vec<f32>, AppError> {
+        self.embed(format!("query: {text}")).await
+    }
+
+    /// Runs the model on text that already carries its E5 prefix.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the model fails or returns no vector.
+    async fn embed(&self, text: String) -> Result<Vec<f32>, AppError> {
         let model = Arc::clone(&self.model);
         let vectors = tokio::task::spawn_blocking(move || {
             let mut model = model.lock().map_err(|_| AppError::EmbeddingPoisoned)?;

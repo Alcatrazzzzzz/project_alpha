@@ -1,5 +1,8 @@
 //! Application state shared by HTTP handlers.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use sqlx::SqlitePool;
 
 use crate::shared::embedding::Embedder;
@@ -11,6 +14,8 @@ pub(crate) struct AppState {
     pub(crate) db: SqlitePool,
     /// Embedding model, loaded once at startup.
     pub(crate) embedder: Embedder,
+    /// Whether the Kafka consumer currently has a working connection.
+    pub(crate) kafka_connected: Arc<AtomicBool>,
 }
 
 // Axum requires state to be `Send + Sync + 'static`; fail at compile time if that regresses.

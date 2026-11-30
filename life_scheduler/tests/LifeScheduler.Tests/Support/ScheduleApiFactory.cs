@@ -1,6 +1,7 @@
 using System.Data;
 using LifeScheduler.Api.Features.History;
 using LifeScheduler.Api.Shared.Data;
+using LifeScheduler.Api.Shared.Kafka;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -28,6 +29,8 @@ public sealed class ScheduleApiFactory : WebApplicationFactory<Program>
 
     public string StorageRoot { get; }
 
+    public RecordingScheduleEventPublisher EventPublisher { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         if (_connection.State != ConnectionState.Open)
@@ -35,6 +38,7 @@ public sealed class ScheduleApiFactory : WebApplicationFactory<Program>
 
         builder.UseEnvironment("Development");
         builder.UseSetting("LocalAi:Enabled", "false");
+        builder.UseSetting("Kafka:Enabled", "false");
         builder.UseSetting("Storage:Provider", "Local");
         builder.UseSetting("Storage:Local:RootPath", StorageRoot);
 
@@ -45,9 +49,11 @@ public sealed class ScheduleApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<LifeSchedulerDbContext>();
             services.RemoveAll<TimeProvider>();
             services.RemoveAll<IHostedService>();
+            services.RemoveAll<IScheduleEventPublisher>();
 
             services.AddDbContext<LifeSchedulerDbContext>(options => options.UseSqlite(_connection));
             services.AddSingleton(_timeProvider);
+            services.AddSingleton<IScheduleEventPublisher>(EventPublisher);
         });
     }
 

@@ -12,14 +12,16 @@
 - Tokio + Axum 0.8
 - SQLx + SQLite (memory.db, отдельная от .NET)
 - fastembed-rs для embeddings (multilingual-e5-small, локально, без облака)
+- rdkafka для чтения `schedule.events`
 - Errors: thiserror (домен), anyhow (граница)
 - tracing для логов
 
 ## Структура
 
-- Вертикальные срезы в src/features/{feature}.rs (capture_event, search_memory, ...)
+- Вертикальные срезы в src/features/{feature}.rs (capture_event, search_memory, health, ...)
 - Каждая фича — один файл: handler + типы запроса/ответа + валидация
 - Cross-cutting код — в src/shared/
+- Kafka consumer — в src/kafka/ (clients/config/consumer/store), не в features/
 - Никаких handlers/, services/, repositories/
 
 ## Команды
@@ -42,10 +44,14 @@
 
 ## Интеграция с .NET
 
-- .NET API вызывает POST /events после создания Schedule/Habit (best-effort)
-- .NET не имеет прямого доступа к memory.db
-- Никакой зависимости от порядка запуска: если Rust недоступен, .NET работает,
-  события не попадают в память (логируется)
+- .NET публикует изменения Schedule в Kafka-топик `schedule.events`, e_brain читает их
+  consumer'ом из `src/kafka/`. Прямого HTTP-вызова .NET → e_brain нет.
+- Upsert идёт по `source + source_ref`; повторная доставка не создаёт дубль.
+- Удаление применяется только к неисторическим записям: `status = Archived` или
+  заполненный `completedAt` сохраняются в памяти как факт.
+- `POST /events` остаётся для ручной отладки. .NET не имеет прямого доступа к memory.db.
+- Kafka может быть недоступна: consumer ретраит с exponential backoff (1s → 30s),
+  `/health` отдаёт `kafka: "error"`, остальной сервис продолжает работать.
 
 ## Definition of Done
 

@@ -3,14 +3,19 @@
 mod config;
 mod db;
 mod features;
+mod kafka;
 mod shared;
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use axum::Router;
 use axum::routing::{get, post};
 use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
-use crate::features::{capture_event, health};
+use crate::features::{capture_event, health, search_memory};
+use crate::kafka::consumer::run_consumer;
 use crate::shared::embedding::Embedder;
 use crate::shared::error::AppError;
 use crate::shared::state::AppState;
@@ -19,6 +24,7 @@ use crate::shared::state::AppState;
 fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health::health))
+        .route("/search", get(search_memory::search_memory))
         .route("/events", post(capture_event::capture_event))
         .with_state(state)
 }
@@ -50,6 +56,8 @@ async fn main() -> Result<(), AppError> {
         database_url = %config.database_url,
         embedding_model = %config.embedding_model_id,
         bind_addr = %config.bind_addr,
+        kafka_brokers = %config.kafka.brokers,
+        kafka_topic = %config.kafka.topic,
         "starting e_brain"
     );
 
@@ -59,7 +67,18 @@ async fn main() -> Result<(), AppError> {
     tracing::info!("loading embedding model (the first run downloads it)");
     let embedder = Embedder::load(config.embedding_model, config.embedding_model_id).await?;
 
-    let state = AppState { db: pool, embedder };
+    let state = AppState {
+        db: pool,
+        embedder,
+        kafka_connected: Arc::new(AtomicBool::new(false)),
+    };
+
+    let consumer_state = state.clone();
+    let consumer_config = config.kafka.clone();
+    tokio::spawn(async move {
+        run_consumer(consumer_state, consumer_config).await;
+    });
+
     let app = build_router(state);
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;

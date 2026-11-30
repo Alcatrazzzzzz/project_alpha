@@ -9,7 +9,9 @@
 - Данные: SQLite + EF Core 10 (`Microsoft.EntityFrameworkCore.Sqlite`), connection string в `appsettings.Development.json`
 - Фронтенд: React 19 + TypeScript strict, Vite, TanStack Query (`src/Web/`)
 - Тесты: xUnit (бэкенд), Vitest + Playwright (фронтенд/E2E)
-- Аутентификация / кэширование / messaging: пока не используются
+- Аутентификация / кэширование: пока не используются.
+- Messaging: Kafka producer в `Shared/Kafka/` публикует изменения Schedule
+  (best-effort, недоступность брокера не ломает запрос).
 
 ## Структура
 

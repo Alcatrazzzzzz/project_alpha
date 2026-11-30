@@ -24,6 +24,9 @@ if (-not (Test-Path -LiteralPath $cargoToml)) {
 
 if (-not $env:DATABASE_URL) { $env:DATABASE_URL = 'sqlite:memory.db' }
 if (-not $env:EMBEDDING_MODEL) { $env:EMBEDDING_MODEL = 'multilingual-e5-small' }
+if (-not $env:KAFKA_BROKERS) { $env:KAFKA_BROKERS = 'localhost:9092' }
+if (-not $env:KAFKA_TOPIC) { $env:KAFKA_TOPIC = 'schedule.events' }
+if (-not $env:KAFKA_GROUP_ID) { $env:KAFKA_GROUP_ID = 'e_brain' }
 if (-not $env:RUST_LOG) { $env:RUST_LOG = 'info' }
 $env:BIND_ADDR = $BindAddr
 
@@ -35,6 +38,8 @@ if ($CheckOnly) {
   Write-Host "  cargo:           $cargo"
   Write-Host "  DATABASE_URL:    $env:DATABASE_URL"
   Write-Host "  EMBEDDING_MODEL: $env:EMBEDDING_MODEL"
+  Write-Host "  KAFKA_BROKERS:   $env:KAFKA_BROKERS"
+  Write-Host "  KAFKA_TOPIC:     $env:KAFKA_TOPIC"
   Write-Host "  BIND_ADDR:       $env:BIND_ADDR"
   if (Test-Path -LiteralPath $cacheDir) {
     Write-Host "  cache:           $cacheDir" -ForegroundColor Green

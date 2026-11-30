@@ -1,4 +1,5 @@
 using LifeScheduler.Api.Shared.Data;
+using LifeScheduler.Api.Shared.Kafka;
 using LifeScheduler.Api.Shared.Schedule;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ public static class UpdateSchedule
         UpdateScheduleRequest request,
         LifeSchedulerDbContext db,
         TimeProvider time,
+        IScheduleEventPublisher publisher,
         CancellationToken ct)
     {
         var errors = ScheduleTypeRules.Validate(request.Kind, request.Recurrence);
@@ -110,6 +112,11 @@ public static class UpdateSchedule
         entry.ArchivedAt = isPast ? entry.ArchivedAt ?? time.GetUtcNow() : null;
 
         await db.SaveChangesAsync(ct);
+
+        await publisher.PublishAsync(
+            ScheduleEventMessageFactory.Create(
+                ScheduleEventType.Updated, entry, time.GetUtcNow(), time.LocalTimeZone),
+            ct);
 
         return TypedResults.NoContent();
     }

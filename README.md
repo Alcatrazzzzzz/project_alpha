@@ -77,6 +77,7 @@
 | [017](life_scheduler/docs/decisions/017-keyboard-shortcuts.md) | Клавиатурные шорткаты в БД |
 | [018](life_scheduler/docs/decisions/018-calendar-kind-filter.md) | Фильтр календаря по типу записи |
 | [019](life_scheduler/docs/decisions/019-entry-icons.md) | Иконки для событий, задач и привычек |
+| [020](life_scheduler/docs/decisions/020-kafka-schedule-publishing.md) | Публикация изменений Schedule в Kafka |
 
 ## Структура репозитория
 
@@ -89,14 +90,21 @@ project_alpha/
 │   ├── scripts/                 # dev.ps1 / dev.sh
 │   └── docs/                    # ADR, архитектура, дизайн-референсы
 ├── e_brain/
-│   ├── src/                     # Rust: features/, shared/
+│   ├── src/                     # Rust: features/, shared/, kafka/
 │   ├── migrations/              # SQLx-миграции
 │   └── docs/                    # ADR
+├── compose.yaml                 # Kafka (KRaft) + создание топика schedule.events
 ├── scripts/                     # dev.ps1: запуск обоих проектов
 └── docs/sessions/               # логи сессий разработки
 ```
 
 ## Запуск всех сервисов
+
+Сначала поднимите Kafka (нужен Docker Desktop):
+
+```bash
+docker compose up -d
+```
 
 ```powershell
 ./scripts/dev.ps1
@@ -171,8 +179,8 @@ npm run e2e
 ## e_brain
 
 Локальный сервис памяти для LifeScheduler: хранит `MemoryEvent` (сырые события жизни),
-считает embeddings локально и будет отдавать hybrid-поиск. Отдельный процесс, не часть
-.NET API: .NET вызывает его best-effort, прямого доступа к `memory.db` нет.
+считает embeddings локально и отдаёт hybrid-поиск. Отдельный процесс, не часть
+.NET API: .NET публикует изменения в Kafka, прямого доступа к `memory.db` нет.
 
 ### Стек
 
@@ -181,6 +189,7 @@ npm run e2e
 | HTTP | Rust 1.88+, Axum 0.8, Tokio |
 | Данные | SQLite + SQLx 0.9: runtime-запросы, встроенные миграции |
 | Локальный AI | fastembed-rs, `multilingual-e5-small` (384 `f32`) |
+| Kafka | rdkafka, топик `schedule.events` |
 | Ошибки и логи | thiserror, tracing |
 
 ### Структура
@@ -194,8 +203,12 @@ npm run e2e
 
 | Метод | Маршрут | Назначение |
 |---|---|---|
-| `GET` | `/health` | статус сервиса и БД |
-| `POST` | `/events` | сохранить событие и посчитать embedding |
+| `GET` | `/health` | статус сервиса, БД и `kafka: connected | error` |
+| `GET` | `/search?q&limit` | hybrid-поиск: FTS5 + cosine по embeddings |
+| `POST` | `/events` | сохранить событие вручную и посчитать embedding |
+
+Изменения Schedule приходят consumer'ом из `schedule.events`: upsert по
+`source + source_ref`, удаление не применяется к историческим записям.
 
 ### Запуск
 
@@ -208,6 +221,9 @@ cd e_brain
 DATABASE_URL=sqlite:memory.db \
 EMBEDDING_MODEL=multilingual-e5-small \
 BIND_ADDR=127.0.0.1:8081 \
+KAFKA_BROKERS=localhost:9092 \
+KAFKA_TOPIC=schedule.events \
+KAFKA_GROUP_ID=e_brain \
 cargo run
 ```
 
@@ -229,6 +245,8 @@ cargo fmt --check
 | [001](e_brain/docs/decisions/001-separate-rust-memory-service.md) | Отдельный Rust-сервис памяти |
 | [002](e_brain/docs/decisions/002-event-storage-schema.md) | Схема хранения событий и векторов |
 | [003](e_brain/docs/decisions/003-best-effort-embeddings.md) | Best-effort эмбеддинги |
+| [004](e_brain/docs/decisions/004-kafka-schedule-events.md) | Приём событий Schedule из Kafka |
+| [005](e_brain/docs/decisions/005-hybrid-memory-search.md) | Гибридный поиск по памяти |
 
 ## Документация
 

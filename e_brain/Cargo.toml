@@ -15,6 +15,7 @@ fastembed = { version = "7.8", default-features = false, features = [
     "hf-hub-native-tls",
     "onig",
 ] }
+rdkafka = { version = "0.40", features = ["cmake-build"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = [
@@ -27,7 +28,7 @@ sqlx = { version = "0.9", default-features = false, features = [
     "json",
 ] }
 thiserror = "2"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v7", "serde"] }
