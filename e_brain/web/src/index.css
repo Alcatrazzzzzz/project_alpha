@@ -148,17 +148,19 @@ body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  /* Космическая сцена всегда тёмная, но собрана из палитры проекта:
+     тёмный фон уходит в тёплый акцент. */
   background:
     radial-gradient(
-      120% 100% at 78% 6%,
-      color-mix(in srgb, var(--color-accent) 16%, transparent) 0%,
+      130% 90% at 78% 4%,
+      color-mix(in srgb, var(--color-accent) 22%, transparent) 0%,
       transparent 55%
     ),
     linear-gradient(
-      152deg,
-      var(--color-bg) 0%,
-      color-mix(in srgb, var(--color-accent) 9%, var(--color-bg)) 55%,
-      color-mix(in srgb, var(--color-accent) 24%, var(--color-bg)) 100%
+      to right,
+      #141413 0%,
+      color-mix(in srgb, var(--color-accent) 14%, #141413) 55%,
+      color-mix(in srgb, var(--color-accent) 34%, #141413) 100%
     );
 }
 
@@ -184,14 +186,14 @@ body {
   z-index: 0;
   display: grid;
   inset: 0;
-  font-size: clamp(180px, 26vw, 380px);
-  font-weight: var(--font-weight-display);
+  font-size: clamp(110px, 16vw, 240px);
+  font-weight: 900;
   line-height: 1;
-  color: var(--color-text);
+  color: var(--color-accent);
   letter-spacing: -0.05em;
   pointer-events: none;
   user-select: none;
-  opacity: 0.07;
+  opacity: 0.085;
   place-items: center;
 }
 
@@ -204,14 +206,34 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   font-size: var(--font-group-label-size);
-  color: var(--color-text-secondary);
+  color: var(--color-accent);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   pointer-events: none;
   user-select: none;
   transform: translateX(-50%);
+  animation: stage-hint-glow 8s infinite;
+}
+
+.graph-stage__scroll-hint-sub {
+  color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  letter-spacing: 0.16em;
+}
+
+@keyframes stage-hint-glow {
+  35% {
+    text-shadow: 0 0 0 rgba(217, 119, 87, 0);
+  }
+
+  50% {
+    text-shadow: 0 0 20px rgba(217, 119, 87, 0.85);
+  }
+
+  65% {
+    text-shadow: 0 0 0 rgba(217, 119, 87, 0);
+  }
 }
 
 .graph-stage__scroll-hint::after {
@@ -219,7 +241,7 @@ body {
   height: 26px;
   background: linear-gradient(
     to bottom,
-    var(--color-text-secondary),
+    color-mix(in srgb, var(--color-accent) 80%, transparent),
     transparent
   );
   content: '';
@@ -284,15 +306,47 @@ body {
   border-radius: var(--radius-control-sm);
 }
 
-/* Подсказка узла: float-tooltip рисует тёмную плашку, приводим её к палитре */
+/* Подсказка узла: float-tooltip рисует тёмную плашку, приводим её к космосу */
 
 .graph-stage .float-tooltip-kap {
   padding: var(--space-2) var(--space-3);
   font: var(--font-meta-size) / 1.4 var(--sans);
-  color: var(--color-inverse-text);
-  background: var(--color-inverse-bg);
+  color: #faf9f5;
+  background: rgba(20, 20, 19, 0.9);
+  border: var(--border-width) solid
+    color-mix(in srgb, var(--color-accent) 40%, transparent);
   border-radius: var(--radius-control-sm);
-  box-shadow: 0 0 24px var(--color-shadow);
+  box-shadow: 0 0 24px rgba(217, 119, 87, 0.3);
+}
+
+/* Плавающие контролы поверх тёмной сцены — стеклянные, в акценте проекта,
+   независимо от темы приложения. */
+.stage-controls .stage-button {
+  color: #faf9f5;
+  background: rgba(20, 20, 19, 0.62);
+  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.stage-controls .stage-button:hover {
+  background: rgba(38, 38, 36, 0.82);
+  border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+
+.stage-controls .stage-button[aria-expanded='true'] {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.stage-controls .stage-button--primary {
+  color: #141413;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.stage-controls .stage-button--primary:hover {
+  background: color-mix(in srgb, var(--color-accent) 85%, white);
+  border-color: color-mix(in srgb, var(--color-accent) 85%, white);
 }
 
 @media (max-width: 900px) {

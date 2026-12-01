@@ -10,6 +10,13 @@ export const UNTAGGED_COLOR = '#9c9c99'
  */
 export const TIMELINE_DEPTH = 1800
 
+/**
+ * Nodes sit on rings at least `RING_MIN` away from the time axis, so the camera
+ * travels down an empty core and never passes through a node.
+ */
+const RING_MIN = 130
+const RING_STEP = 24
+
 /** A memory event prepared for the force simulation. */
 export interface GraphNodeObject {
   id: string
@@ -22,6 +29,8 @@ export interface GraphNodeObject {
   x: number
   y: number
   z: number
+  fx: number
+  fy: number
   fz: number
 }
 
@@ -52,8 +61,10 @@ export interface BuiltGraph {
 /**
  * Converts the API response into force-graph data.
  *
- * Positions are seeded deterministically: the angle follows `occurred_at` and
- * the radius is derived from the tag, so clusters stay stable between reloads.
+ * Nodes are pinned onto a hollow tube around the time axis, like the reference
+ * timeline: the depth is the date, the angle is a stable hash of the id, and the
+ * radius depends on the tag. Fixing x/y/z keeps the camera from driving through
+ * nodes sitting on the axis.
  */
 export function buildGraph(response: GraphResponse): BuiltGraph {
   const degree = new Map<string, number>()
@@ -81,9 +92,11 @@ export function buildGraph(response: GraphResponse): BuiltGraph {
     const time = Date.parse(node.occurred_at)
     const ratio = Number.isFinite(time) ? (time - minTime) / span : 0
     const angle = ((hash(node.id) % 3600) / 3600) * Math.PI * 2 + index * 0.02
-    const radius = 90 + (hash(node.tag?.id ?? 'untagged') % 7) * 18
+    const radius = RING_MIN + (hash(node.tag?.id ?? 'untagged') % 7) * RING_STEP
     const nodeDegree = degree.get(node.id) ?? 0
     const z = ratio === 0 ? 0 : -ratio * TIMELINE_DEPTH
+    const x = Math.cos(angle) * radius
+    const y = Math.sin(angle) * radius
 
     return {
       id: node.id,
@@ -93,10 +106,12 @@ export function buildGraph(response: GraphResponse): BuiltGraph {
       color: node.tag?.color ?? UNTAGGED_COLOR,
       val: 1 + Math.min(nodeDegree, 5) * 0.5,
       degree: nodeDegree,
-      x: Math.cos(angle) * radius,
-      y: Math.sin(angle) * radius,
+      x,
+      y,
       z,
-      // Pin time to the depth axis so the force layout only arranges x/y.
+      // Pin all axes so the node stays on its ring around the time axis.
+      fx: x,
+      fy: y,
       fz: z,
     }
   })

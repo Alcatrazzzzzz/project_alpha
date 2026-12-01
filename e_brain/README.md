@@ -101,12 +101,18 @@ all-or-nothing, циклы запрещены). Окружение событи�
 Каркас UI живёт в `web/`: Vite + React 19 + TypeScript + TanStack Query. Дизайн-токены
 скопированы в `web/src/styles/tokens.css` из палитры life_scheduler. Реализованы шапка
 с индикатором `/health`, переключатель светлой и тёмной темы (с сохранением в
-`localStorage`) и интерактивный граф на `3d-force-graph`. События разложены по оси Z
-по дате: колесо мыши едет по времени вглубь, левая кнопка панорамирует в плоскости
-экрана (вращение отключено), клик по узлу подлетает к нему и открывает панель
-деталей. Узлы — низкополигональные многогранники цвета тега, связи изогнуты как
-созвездия, на фоне градиент палитры и год-водяной знак, снизу — подсказка
-«Scroll to explore».
+`localStorage`) и интерактивный граф на `3d-force-graph`. Сцена графа всегда тёмная
+(«космос») и собрана из палитры проекта, независимо от темы панелей.
+
+События разложены по оси Z по дате в «полый тоннель»: узлы закреплены на кольцах
+вокруг оси не ближе `RING_MIN` от неё, а камера идёт по пустому ядру. Колесо едет по
+времени, движение мыши слегка наклоняет камеру для 3D-параллакса; драг, орбита и
+панорама отключены — взгляд всегда вдоль хронологии. `Alt` ставит полёт и наклон на
+паузу. Клик по узлу подлетает к событию и открывает панель деталей, а её закрытие
+возвращает камеру на ось к тому же году и зуму. Узлы — белые solid-диски с небольшим
+цветным ореолом по тегу, связи изогнуты как созвездия, на фоне туман и звёздная пыль,
+в центре — приглушённый год-водяной знак, снизу — подсказка «Scroll to travel /
+Hold Alt to pause».
 
 Панели дашборда: фильтры с диапазоном времени (две ручки, тики годов и Isolate:
 узлы вне диапазона гаснут, Isolate прячет их и пересобирает раскладку) и легенда
@@ -131,8 +137,10 @@ npm run dev   # http://localhost:5174
 
 Проверки: `npm run typecheck`, `npm run lint`, `npm run test -- --run`, `npm run build`.
 В production Axum раздаёт `web/dist` на 8081; каталог переопределяется `WEB_DIST_DIR`.
-См. [ADR 008](docs/decisions/008-web-ui-graph-timeline.md) и
-[ADR 011](docs/decisions/011-timeline-depth-navigation.md).
+См. [ADR 008](docs/decisions/008-web-ui-graph-timeline.md),
+[ADR 011](docs/decisions/011-timeline-depth-navigation.md),
+[ADR 012](docs/decisions/012-graph-glow-disks-project-palette.md) и
+[ADR 013](docs/decisions/013-camera-rig-hollow-tube-layout.md).
 
 
 ## Документация
@@ -148,3 +156,5 @@ npm run dev   # http://localhost:5174
 - [ADR 009 — Теги событий как категории памяти](docs/decisions/009-memory-event-tags.md)
 - [ADR 010 — Чтение всего графа памяти](docs/decisions/010-whole-memory-graph-api.md)
 - [ADR 011 — Навигация по графу вдоль оси времени](docs/decisions/011-timeline-depth-navigation.md)
+- [ADR 012 — Граф как космос: glow-диски и палитра проекта](docs/decisions/012-graph-glow-disks-project-palette.md)
+- [ADR 013 — Камера-риг и полый тоннель раскладки](docs/decisions/013-camera-rig-hollow-tube-layout.md)

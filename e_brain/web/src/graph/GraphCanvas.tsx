@@ -4,16 +4,18 @@ import ForceGraph3D, {
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import {
+  AdditiveBlending,
   BufferGeometry,
+  CanvasTexture,
+  Euler,
   Float32BufferAttribute,
-  IcosahedronGeometry,
-  Mesh,
-  MeshLambertMaterial,
-  MOUSE,
-  OctahedronGeometry,
+  Fog,
+  Group,
   Points,
   PointsMaterial,
-  TOUCH,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
 } from 'three'
 import type { GraphResponse } from '../api/graph'
 import {
@@ -22,7 +24,7 @@ import {
   type SimLink,
   type SimNode,
 } from './buildGraph'
-import { cssColor, withAlpha } from './palette'
+import { withAlpha } from './palette'
 
 type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
 
@@ -30,8 +32,25 @@ type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
 const START_OFFSET = 1000
 /** Distance kept after clicking a node, so the node fills the view. */
 const FOCUS_OFFSET = 260
+const MIN_OFFSET = 160
+const MAX_OFFSET = 6000
 const MIN_TARGET_Z = -TIMELINE_DEPTH - 50
 const MAX_TARGET_Z = 300
+
+/** World size of a base node disc; larger nodes scale this up. */
+const NODE_SIZE = 20
+/** How much larger the colored glow is than the white core. */
+const HALO_SCALE = 1.45
+
+/** How far the camera tilts toward the pointer, in radians. */
+const MAX_YAW = 0.6
+const MAX_PITCH = 0.4
+
+/** Project palette (dark theme tokens) recolored for the always-dark stage. */
+const LINK_COLOR = '#d97757'
+const STAR_COLOR = '#b6a89e'
+/** Dark warm tone distant nodes dissolve into. */
+const FOG_COLOR = 0x2a1d18
 
 /** Imperative actions the stage's dashboard buttons can trigger. */
 export interface GraphControls {
@@ -39,15 +58,20 @@ export interface GraphControls {
   zoom: (factor: number) => void
 }
 
-/** Subset of the OrbitControls API that the depth camera relies on. */
-interface OrbitLike {
-  target: { x: number; y: number; z: number }
-  enableRotate: boolean
-  enableZoom: boolean
-  enablePan: boolean
-  screenSpacePanning: boolean
-  mouseButtons: Record<string, number>
-  touches: Record<string, number>
+/** Camera state driven by wheel travel, node focus and pointer look. */
+interface CameraRig {
+  depth: number
+  depthTarget: number
+  offset: number
+  offsetTarget: number
+  x: number
+  xTarget: number
+  y: number
+  yTarget: number
+  lookX: number
+  lookY: number
+  lookXTarget: number
+  lookYTarget: number
 }
 
 const ESCAPES: Record<string, string> = {
@@ -61,6 +85,8 @@ const ESCAPES: Record<string, string> = {
 interface GraphCanvasProps {
   data: GraphResponse
   dimmedIds: ReadonlySet<string>
+  /** Currently selected event; clearing it returns the camera to the axis. */
+  selectedId?: string | null
   controlsRef?: RefObject<GraphControls | null>
   onSelect?: (id: string | null) => void
   /** Fires with the timestamp at the camera's current depth. */
@@ -69,16 +95,38 @@ interface GraphCanvasProps {
   onTraveled?: () => void
 }
 
+function initialRig(): CameraRig {
+  return {
+    depth: 0,
+    depthTarget: 0,
+    offset: START_OFFSET,
+    offsetTarget: START_OFFSET,
+    x: 0,
+    xTarget: 0,
+    y: 0,
+    yTarget: 0,
+    lookX: 0,
+    lookY: 0,
+    lookXTarget: 0,
+    lookYTarget: 0,
+  }
+}
+
 /**
  * Renders the memory graph with `3d-force-graph`.
  *
- * Events are laid out along the z axis by date. The camera stays on that axis:
- * dragging pans in the screen plane, the wheel travels through time, and
- * clicking a node dives straight toward it. Orbiting is disabled on purpose.
+ * The camera is a manual rig, like the reference timeline: it stays on the z
+ * axis, the wheel travels through time, and the pointer only tilts the view a
+ * few degrees for a 3D parallax. Dragging never moves the camera. Holding Alt
+ * pauses both travel and the pointer tilt.
+ *
+ * Nodes are billboarded discs with a solid, opaque core and a small alpha
+ * gradient at the rim, so they read as solid stars rather than haze.
  */
 export function GraphCanvas({
   data,
   dimmedIds,
+  selectedId,
   controlsRef,
   onSelect,
   onTimelinePosition,
@@ -87,12 +135,12 @@ export function GraphCanvas({
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<SimEngine | null>(null)
   const dimmedRef = useRef<ReadonlySet<string>>(new Set())
-  const paletteRef = useRef({ background: '', link: '' })
   const timeRangeRef = useRef<{ min: number; max: number } | null>(null)
-  const travelRef = useRef({ current: 0, target: 0, raf: 0 })
-  const offsetRef = useRef(START_OFFSET)
-  const nodeMeshesRef = useRef(new Map<string, Mesh>())
-  const materialsRef = useRef(new Map<string, MeshLambertMaterial>())
+  const rigRef = useRef<CameraRig>(initialRig())
+  const focusReturnRef = useRef<{ depth: number; offset: number } | null>(null)
+  const focusedRef = useRef(false)
+  const nodeSpritesRef = useRef(new Map<string, Group>())
+  const materialsRef = useRef(new Map<string, SpriteMaterial>())
   const syncStylesRef = useRef<(() => void) | null>(null)
   const handlersRef = useRef({ onSelect, onTimelinePosition, onTraveled })
   const graph = useMemo(() => buildGraph(data), [data])
@@ -112,20 +160,40 @@ export function GraphCanvas({
       rendererConfig: { alpha: true, antialias: true },
     }) as unknown as SimEngine
 
-    const octa = new OctahedronGeometry(1, 0)
-    const ico = new IcosahedronGeometry(1, 0)
+    const discTexture = createDiscTexture()
+    const haloTexture = createHaloTexture()
     const materials = materialsRef.current
-    const meshes = nodeMeshesRef.current
+    const sprites = nodeSpritesRef.current
+    const rig = rigRef.current
 
-    const materialFor = (color: string, dimmed: boolean) => {
-      const key = `${color}|${dimmed ? 'dim' : 'full'}`
+    const coreMaterialFor = (dimmed: boolean) => {
+      const key = `core|${dimmed ? 'dim' : 'full'}`
       let material = materials.get(key)
       if (!material) {
-        material = new MeshLambertMaterial({
+        material = new SpriteMaterial({
+          map: discTexture,
+          color: '#ffffff',
+          transparent: true,
+          opacity: dimmed ? 0.15 : 1,
+          depthWrite: false,
+        })
+        materials.set(key, material)
+      }
+
+      return material
+    }
+
+    const haloMaterialFor = (color: string, dimmed: boolean) => {
+      const key = `halo|${color}|${dimmed ? 'dim' : 'full'}`
+      let material = materials.get(key)
+      if (!material) {
+        material = new SpriteMaterial({
+          map: haloTexture,
           color,
-          flatShading: true,
-          transparent: dimmed,
-          opacity: dimmed ? 0.16 : 1,
+          transparent: true,
+          opacity: dimmed ? 0.12 : 1,
+          blending: AdditiveBlending,
+          depthWrite: false,
         })
         materials.set(key, material)
       }
@@ -134,193 +202,195 @@ export function GraphCanvas({
     }
 
     const createNodeObject = (node: SimNode) => {
-      const mesh = new Mesh(
-        node.degree >= 4 ? ico : octa,
-        materialFor(node.color, dimmedRef.current.has(node.id)),
-      )
-      const size = 3.6 * Math.cbrt(node.val)
-      mesh.scale.setScalar(size)
-      const seed = hashId(node.id)
-      mesh.rotation.set(
-        ((seed % 628) / 100) % (Math.PI * 2),
-        (((seed >> 5) % 628) / 100) % (Math.PI * 2),
-        (((seed >> 9) % 628) / 100) % (Math.PI * 2),
-      )
-      mesh.userData.color = node.color
-      meshes.set(node.id, mesh)
+      const color = node.color
+      const size = NODE_SIZE * Math.cbrt(node.val)
+      const dimmed = dimmedRef.current.has(node.id)
+      const group = new Group()
 
-      return mesh
-    }
+      const halo = new Sprite(haloMaterialFor(color, dimmed))
+      halo.scale.setScalar(size * HALO_SCALE)
+      halo.renderOrder = 0
 
-    paletteRef.current = {
-      background: 'rgba(0, 0, 0, 0)',
-      link: cssColor('--color-text-muted', '#9c9c99'),
+      const core = new Sprite(coreMaterialFor(dimmed))
+      core.scale.setScalar(size)
+      core.renderOrder = 1
+
+      group.add(halo, core)
+      group.userData = { color, halo, core }
+      sprites.set(node.id, group)
+
+      return group
     }
 
     const linkColor = (link: SimLink) =>
       dimmedRef.current.has(link.sourceId) || dimmedRef.current.has(link.targetId)
-        ? withAlpha(paletteRef.current.link, 0.2)
-        : paletteRef.current.link
+        ? withAlpha(LINK_COLOR, 0.16)
+        : withAlpha(LINK_COLOR, 0.85)
 
     const syncStyles = () => {
-      for (const [id, mesh] of meshes) {
-        mesh.material = materialFor(
-          mesh.userData.color as string,
-          dimmedRef.current.has(id),
-        )
+      for (const [id, group] of sprites) {
+        const dimmed = dimmedRef.current.has(id)
+        const { color, halo, core } = group.userData as {
+          color: string
+          halo: Sprite
+          core: Sprite
+        }
+        halo.material = haloMaterialFor(color, dimmed)
+        core.material = coreMaterialFor(dimmed)
       }
       engine.linkColor(linkColor)
     }
     syncStylesRef.current = syncStyles
+
+    const camera = engine.camera()
+    // OrbitControls is bypassed: the render loop must not overwrite our rig.
+    const orbit = engine.controls() as unknown as { enabled: boolean }
+    orbit.enabled = false
 
     const emitTime = () => {
       const range = timeRangeRef.current
       if (!range) {
         return
       }
-      const depth = Math.min(
-        Math.max(-travelRef.current.current / TIMELINE_DEPTH, 0),
-        1,
-      )
+      const depth = Math.min(Math.max(-rig.depth / TIMELINE_DEPTH, 0), 1)
       const span = range.max - range.min
       const time = span > 0 ? range.min + depth * span : range.min
       handlersRef.current.onTimelinePosition?.(time)
     }
 
-    const controls = engine.controls() as unknown as OrbitLike
-    // Two-dimensional pan only: orbiting would break the timeline axis.
-    controls.enableRotate = false
-    controls.enableZoom = false
-    controls.enablePan = true
-    controls.screenSpacePanning = true
-    controls.mouseButtons = {
-      LEFT: MOUSE.PAN,
-      MIDDLE: MOUSE.PAN,
-      RIGHT: MOUSE.PAN,
-    }
-    controls.touches = {
-      ONE: TOUCH.PAN,
-      TWO: TOUCH.DOLLY_PAN,
-    }
+    const euler = new Euler()
+    const DEPTH_EASE = 0.16
+    const LOOK_EASE = 0.08
+    let frozen = false
+    let lastEmit = Number.NaN
+    let frame = 0
 
-    const applyDepth = (z: number) => {
-      const target = controls.target
-      engine.cameraPosition(
-        { x: target.x, y: target.y, z: z + offsetRef.current },
-        { x: target.x, y: target.y, z },
-        0,
+    const step = () => {
+      rig.depth += (rig.depthTarget - rig.depth) * DEPTH_EASE
+      rig.offset += (rig.offsetTarget - rig.offset) * DEPTH_EASE
+      rig.x += (rig.xTarget - rig.x) * DEPTH_EASE
+      rig.y += (rig.yTarget - rig.y) * DEPTH_EASE
+      rig.lookX += (rig.lookXTarget - rig.lookX) * LOOK_EASE
+      rig.lookY += (rig.lookYTarget - rig.lookY) * LOOK_EASE
+
+      camera.position.set(rig.x, rig.y, rig.depth + rig.offset)
+      camera.quaternion.setFromEuler(
+        euler.set(-rig.lookY * MAX_PITCH, -rig.lookX * MAX_YAW, 0),
       )
-    }
 
-    const runTravel = () => {
-      const state = travelRef.current
-      if (state.raf) {
+      const rounded = Math.round(rig.depth * 2) / 2
+      if (rounded !== lastEmit) {
+        lastEmit = rounded
+        emitTime()
+      }
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+
+    const setFrozen = (value: boolean) => {
+      if (frozen === value) {
         return
       }
-      const step = () => {
-        const diff = state.target - state.current
-        if (Math.abs(diff) < 0.5) {
-          state.current = state.target
-          applyDepth(state.current)
-          emitTime()
-          state.raf = 0
-
-          return
-        }
-        state.current += diff * 0.18
-        applyDepth(state.current)
-        emitTime()
-        state.raf = requestAnimationFrame(step)
+      frozen = value
+      if (value) {
+        rig.depthTarget = rig.depth
       }
-      state.raf = requestAnimationFrame(step)
+      element.classList.toggle('is-frozen', value)
     }
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Alt') {
+        return
+      }
+      event.preventDefault()
+      setFrozen(true)
+    }
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Alt') {
+        setFrozen(false)
+      }
+    }
+    const handleBlur = () => setFrozen(false)
+    const handleMouseMove = (event: MouseEvent) => {
+      if (frozen) {
+        return
+      }
+      const rect = element.getBoundingClientRect()
+      rig.lookXTarget = ((event.clientX - rect.left) / rect.width - 0.5) * 2
+      rig.lookYTarget = ((event.clientY - rect.top) / rect.height - 0.5) * 2
+    }
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault()
+      if (frozen) {
+        return
+      }
       const scale =
         event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1
       const delta = event.deltaY * scale
-      const state = travelRef.current
       const next = Math.min(
-        Math.max(state.target - delta * 0.8, MIN_TARGET_Z),
+        Math.max(rig.depthTarget - delta * 1.5, MIN_TARGET_Z),
         MAX_TARGET_Z,
       )
-      if (next === state.target) {
+      if (next === rig.depthTarget) {
         return
       }
-      state.target = next
-      runTravel()
+      rig.depthTarget = next
+      if (focusedRef.current && focusReturnRef.current) {
+        focusReturnRef.current.depth = next
+      }
       handlersRef.current.onTraveled?.()
     }
 
+    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
+    window.addEventListener('blur', handleBlur)
+    window.addEventListener('mousemove', handleMouseMove)
     element.addEventListener('wheel', handleWheel, { passive: false })
-
-    const stopTravel = () => {
-      const state = travelRef.current
-      if (state.raf) {
-        cancelAnimationFrame(state.raf)
-        state.raf = 0
-      }
-    }
 
     if (controlsRef) {
       controlsRef.current = {
         fit: () => {
-          stopTravel()
-          const state = travelRef.current
-          state.current = -TIMELINE_DEPTH / 2
-          state.target = state.current
-          offsetRef.current = TIMELINE_DEPTH * 0.55 + 500
-          engine.cameraPosition(
-            { x: 0, y: 0, z: state.current + offsetRef.current },
-            { x: 0, y: 0, z: state.current },
-            700,
-          )
-          emitTime()
+          rig.depthTarget = -TIMELINE_DEPTH / 2
+          rig.offsetTarget = TIMELINE_DEPTH * 0.55 + 500
+          rig.xTarget = 0
+          rig.yTarget = 0
         },
         zoom: (factor) => {
-          stopTravel()
-          const state = travelRef.current
-          const target = controls.target
-          offsetRef.current = Math.min(
-            Math.max(offsetRef.current * factor, 160),
-            6000,
-          )
-          engine.cameraPosition(
-            {
-              x: target.x,
-              y: target.y,
-              z: state.current + offsetRef.current,
-            },
-            { x: target.x, y: target.y, z: state.current },
-            250,
+          rig.offsetTarget = Math.min(
+            Math.max(rig.offsetTarget * factor, MIN_OFFSET),
+            MAX_OFFSET,
           )
         },
       }
     }
 
+    const scene = engine.scene()
+    scene.fog = new Fog(FOG_COLOR, 900, 3000)
+
     engine
-      .backgroundColor(paletteRef.current.background)
+      .backgroundColor('rgba(0, 0, 0, 0)')
       .showNavInfo(false)
+      .enableNodeDrag(false)
       .nodeThreeObject((node) => createNodeObject(node))
       .nodeLabel((node) => nodeLabel(node))
       .linkCurvature((link) => link.curvature)
-      .linkOpacity(0.32)
+      .linkOpacity(0.4)
       .linkWidth(0.6)
       .linkColor(linkColor)
       .warmupTicks(30)
       .cooldownTicks(180)
       .onNodeClick((node) => {
-        const x = node.x ?? 0
-        const y = node.y ?? 0
-        const z = node.z ?? 0
-        stopTravel()
-        const state = travelRef.current
-        state.current = z
-        state.target = z
-        offsetRef.current = FOCUS_OFFSET
-        engine.cameraPosition({ x, y, z: z + FOCUS_OFFSET }, { x, y, z }, 800)
-        emitTime()
+        if (!focusedRef.current) {
+          focusedRef.current = true
+          focusReturnRef.current = {
+            depth: rig.depthTarget,
+            offset: rig.offsetTarget,
+          }
+        }
+        rig.depthTarget = node.z ?? 0
+        rig.xTarget = node.x ?? 0
+        rig.yTarget = node.y ?? 0
+        rig.offsetTarget = FOCUS_OFFSET
         handlersRef.current.onSelect?.(node.id)
       })
       .onBackgroundClick(() => {
@@ -349,14 +419,16 @@ export function GraphCanvas({
       new Float32BufferAttribute(starPositions, 3),
     )
     const starMaterial = new PointsMaterial({
-      color: paletteRef.current.link,
-      size: 2.2,
+      color: STAR_COLOR,
+      size: 1.8,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.55,
+      blending: AdditiveBlending,
       depthWrite: false,
+      fog: false,
     })
     const stars = new Points(starGeometry, starMaterial)
-    engine.scene().add(stars)
+    scene.add(stars)
 
     const resize = () => {
       const width = element.clientWidth
@@ -369,35 +441,26 @@ export function GraphCanvas({
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(element)
 
-    const applyTheme = () => {
-      paletteRef.current = {
-        background: 'rgba(0, 0, 0, 0)',
-        link: cssColor('--color-text-muted', '#9c9c99'),
-      }
-      starMaterial.color.set(paletteRef.current.link)
-      engine.linkColor(linkColor)
-    }
-    const themeObserver = new MutationObserver(applyTheme)
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    })
-
     return () => {
+      cancelAnimationFrame(frame)
       element.removeEventListener('wheel', handleWheel)
-      stopTravel()
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
+      window.removeEventListener('blur', handleBlur)
+      window.removeEventListener('mousemove', handleMouseMove)
+      element.classList.remove('is-frozen')
       resizeObserver.disconnect()
-      themeObserver.disconnect()
-      engine.scene().remove(stars)
+      scene.fog = null
+      scene.remove(stars)
       starGeometry.dispose()
       starMaterial.dispose()
       for (const material of materials.values()) {
         material.dispose()
       }
       materials.clear()
-      meshes.clear()
-      octa.dispose()
-      ico.dispose()
+      discTexture.dispose()
+      haloTexture.dispose()
+      sprites.clear()
       engine._destructor()
       engineRef.current = null
       syncStylesRef.current = null
@@ -412,32 +475,39 @@ export function GraphCanvas({
     syncStylesRef.current?.()
   }, [dimmedIds])
 
+  // Closing the details panel (selection cleared) returns the camera from the
+  // focused node back onto the timeline axis at the same year.
+  useEffect(() => {
+    if (selectedId || !focusedRef.current) {
+      return
+    }
+    focusedRef.current = false
+    const rig = rigRef.current
+    const snapshot = focusReturnRef.current
+    rig.depthTarget = snapshot?.depth ?? rig.depthTarget
+    rig.offsetTarget = snapshot?.offset ?? START_OFFSET
+    rig.xTarget = 0
+    rig.yTarget = 0
+  }, [selectedId])
+
   useEffect(() => {
     const engine = engineRef.current
     if (!engine) {
       return
     }
 
-    const state = travelRef.current
-    if (state.raf) {
-      cancelAnimationFrame(state.raf)
-      state.raf = 0
-    }
-    state.current = 0
-    state.target = 0
-    offsetRef.current = START_OFFSET
-    nodeMeshesRef.current.clear()
+    Object.assign(rigRef.current, initialRig())
+    focusedRef.current = false
+    focusReturnRef.current = null
+    engine.camera().position.set(0, 0, START_OFFSET)
+    engine.camera().quaternion.identity()
+    nodeSpritesRef.current.clear()
     timeRangeRef.current =
       graph.nodes.length > 0
         ? { min: graph.timeMin, max: graph.timeMax }
         : null
 
     engine.graphData(graph)
-    engine.cameraPosition(
-      { x: 0, y: 0, z: START_OFFSET },
-      { x: 0, y: 0, z: 0 },
-      0,
-    )
     const range = timeRangeRef.current
     if (range) {
       handlersRef.current.onTimelinePosition?.(range.min)
@@ -447,13 +517,73 @@ export function GraphCanvas({
   return <div ref={containerRef} className="graph-stage__canvas" />
 }
 
-function hashId(value: string): number {
-  let result = 0
-  for (const character of value) {
-    result = (result * 31 + character.charCodeAt(0)) >>> 0
+/**
+ * Core texture: an opaque white disc that fades through a thin alpha gradient
+ * at the rim, so the circle reads solid with a soft edge.
+ */
+function createDiscTexture(): CanvasTexture {
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')
+  if (context) {
+    const center = size / 2
+    const gradient = context.createRadialGradient(
+      center,
+      center,
+      0,
+      center,
+      center,
+      center,
+    )
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
+    gradient.addColorStop(0.82, 'rgba(255, 255, 255, 1)')
+    gradient.addColorStop(0.9, 'rgba(255, 255, 255, 0.82)')
+    gradient.addColorStop(0.95, 'rgba(255, 255, 255, 0.42)')
+    gradient.addColorStop(0.99, 'rgba(255, 255, 255, 0.1)')
+    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    context.fillStyle = gradient
+    context.fillRect(0, 0, size, size)
   }
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.needsUpdate = true
 
-  return result
+  return texture
+}
+
+/** Halo texture: a soft radial glow, tinted per node by its tag color. */
+function createHaloTexture(): CanvasTexture {
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')
+  if (context) {
+    const center = size / 2
+    const gradient = context.createRadialGradient(
+      center,
+      center,
+      0,
+      center,
+      center,
+      center,
+    )
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
+    gradient.addColorStop(0.55, 'rgba(255, 255, 255, 0.95)')
+    gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.8)')
+    gradient.addColorStop(0.82, 'rgba(255, 255, 255, 0.5)')
+    gradient.addColorStop(0.92, 'rgba(255, 255, 255, 0.2)')
+    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    context.fillStyle = gradient
+    context.fillRect(0, 0, size, size)
+  }
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.needsUpdate = true
+
+  return texture
 }
 
 function nodeLabel(node: SimNode): string {

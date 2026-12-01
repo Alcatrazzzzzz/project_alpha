@@ -149,6 +149,7 @@ export function GraphStage() {
             <GraphCanvas
               data={visible}
               dimmedIds={dimmed}
+              selectedId={selectedId}
               controlsRef={graphControls}
               onSelect={setSelectedId}
               onTimelinePosition={setViewTime}
@@ -168,7 +169,10 @@ export function GraphStage() {
 
         {!traveled && visible && visible.nodes.length > 0 && (
           <div className="graph-stage__scroll-hint" aria-hidden="true">
-            Scroll to explore
+            <span>Scroll to travel</span>
+            <span className="graph-stage__scroll-hint-sub">
+              Hold Alt to pause
+            </span>
           </div>
         )}
 

@@ -183,10 +183,13 @@ npm run e2e
 Локальный сервис памяти для LifeScheduler: хранит `MemoryEvent` (сырые события жизни),
 считает embeddings локально и отдаёт hybrid-поиск. Отдельный процесс, не часть
 .NET API: .NET публикует изменения в Kafka, прямого доступа к `memory.db` нет.
-Визуализация памяти — отдельный фронтенд `web/` (React 19 + TypeScript; граф-тоннель
-по оси времени, фильтры по диапазону и тегам, карточка события и создание событий);
-решения — [ADR 008](e_brain/docs/decisions/008-web-ui-graph-timeline.md) и
-[ADR 011](e_brain/docs/decisions/011-timeline-depth-navigation.md).
+Визуализация памяти — отдельный фронтенд `web/` (React 19 + TypeScript; тёмный
+космический граф-тоннель по оси времени с кольцевой раскладкой узлов, фильтры по
+диапазону и тегам, карточка события и создание событий); решения —
+[ADR 008](e_brain/docs/decisions/008-web-ui-graph-timeline.md),
+[ADR 011](e_brain/docs/decisions/011-timeline-depth-navigation.md),
+[ADR 012](e_brain/docs/decisions/012-graph-glow-disks-project-palette.md) и
+[ADR 013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md).
 
 ### Стек
 
@@ -282,6 +285,8 @@ cargo fmt --check
 | [009](e_brain/docs/decisions/009-memory-event-tags.md) | Теги событий как категории памяти |
 | [010](e_brain/docs/decisions/010-whole-memory-graph-api.md) | Чтение всего графа памяти |
 | [011](e_brain/docs/decisions/011-timeline-depth-navigation.md) | Навигация по графу вдоль оси времени |
+| [012](e_brain/docs/decisions/012-graph-glow-disks-project-palette.md) | Граф как космос: glow-диски и палитра проекта |
+| [013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md) | Камера-риг и полый тоннель раскладки |
 
 ## Документация
 
