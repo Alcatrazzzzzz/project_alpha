@@ -93,6 +93,7 @@ project_alpha/
 ├── e_brain/
 │   ├── src/                     # Rust: features/, shared/, kafka/
 │   ├── migrations/              # SQLx-миграции
+│   ├── web/                     # React-фронтенд (каркас UI)
 │   └── docs/                    # ADR
 ├── compose.yaml                 # Kafka (KRaft) + создание топиков schedule.events и schedule.sync
 ├── scripts/                     # dev.ps1: запуск обоих проектов
@@ -114,8 +115,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1
 Скрипт обновляет Kafka (`docker compose up`) и прогоняет `kafka-init`, затем запускает
 `life_scheduler/scripts/dev.ps1` и `e_brain/scripts/dev.ps1` одновременно; Ctrl+C
 останавливает оба дерева процессов и освобождает порты. `-SkipBroker` пропускает
-обновление Kafka, `-NoBrowser` и `-NoLocalAi` уходят в life_scheduler, `-CheckOnly` —
-в оба скрипта, адрес e_brain меняется через `-EBrainBindAddr`.
+обновление Kafka, `-NoBrowser` и `-NoLocalAi` уходят в life_scheduler, `-NoWeb`
+отключает UI e_brain (остаётся только API), `-CheckOnly` — в оба скрипта, адрес
+e_brain меняется через `-EBrainBindAddr`. UI e_brain поднимается на
+`http://localhost:5174`.
 
 ## API life_scheduler
 
@@ -180,8 +183,9 @@ npm run e2e
 Локальный сервис памяти для LifeScheduler: хранит `MemoryEvent` (сырые события жизни),
 считает embeddings локально и отдаёт hybrid-поиск. Отдельный процесс, не часть
 .NET API: .NET публикует изменения в Kafka, прямого доступа к `memory.db` нет.
-Визуализация памяти (React-граф на весь экран) запланирована отдельным фронтендом
-`web/`; решение — [ADR 008](e_brain/docs/decisions/008-web-ui-graph-timeline.md).
+Визуализация памяти — отдельный фронтенд `web/` (React 19 + TypeScript; каркас готов,
+граф и таймлайн в разработке); решение —
+[ADR 008](e_brain/docs/decisions/008-web-ui-graph-timeline.md).
 
 ### Стек
 
@@ -192,6 +196,7 @@ npm run e2e
 | Локальный AI | fastembed-rs, `multilingual-e5-small` (384 `f32`) |
 | Kafka | rdkafka, топики `schedule.events` и `schedule.sync` |
 | Ошибки и логи | thiserror, tracing |
+| Фронтенд | React 19, TypeScript, Vite, TanStack Query (`web/`) |
 
 ### Структура
 

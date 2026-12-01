@@ -9,12 +9,14 @@
 ./scripts/dev.ps1
 ```
 
-Скрипт поднимает сервис на `http://127.0.0.1:8081` и останавливает его по Ctrl+C.
-Первый запуск скачивает модель в `.fastembed_cache/` (около 465 МБ). Проверка
-конфигурации без запуска: `./scripts/dev.ps1 -CheckOnly`.
+Скрипт поднимает API на `http://127.0.0.1:8081` и UI на `http://localhost:5174`
+(Vite), останавливает оба дерева процессов по Ctrl+C. Если `web/node_modules` нет,
+первый запуск выполнит `npm install`. `-NoWeb` запускает только API, `-NoBrowser`
+не открывает UI в браузере. Проверка конфигурации без запуска:
+`./scripts/dev.ps1 -CheckOnly`.
 
-Прямой запуск без скрипта: `cargo run` из папки `e_brain/`.
-Запустить оба проекта сразу можно корневым `../scripts/dev.ps1`.
+Прямой запуск без скрипта: `cargo run` из папки `e_brain/`, UI отдельно —
+`cd web && npm run dev`. Запустить оба проекта сразу можно корневым `../scripts/dev.ps1`.
 
 Для наполнения графа демо-данными при работающем сервисе:
 
@@ -91,11 +93,23 @@ all-or-nothing, циклы запрещены). Окружение событи�
 
 ## Визуализация
 
-UI памяти ещё не реализован. Принятое решение — отдельный фронтенд `web/`
-(React + 3d-force-graph), который в dev проксируется Vite, а в production раздаётся
-Axum. Дизайн-токены уже скопированы в `web/src/styles/tokens.css` из палитры
-life_scheduler. Планируемые экраны: граф на весь экран, таймлайн-скраббер, панели
-фильтров и деталей. См. [ADR 008](docs/decisions/008-web-ui-graph-timeline.md).
+Каркас UI живёт в `web/`: Vite + React 19 + TypeScript + TanStack Query. Дизайн-токены
+скопированы в `web/src/styles/tokens.css` из палитры life_scheduler. Сейчас реализованы
+шапка с индикатором `/health`, переключатель светлой и тёмной темы (с сохранением в
+`localStorage`) и пустое состояние сцены. Граф на `3d-force-graph`, таймлайн и панели
+дашборда — следующие этапы.
+
+Dev-запуск (API слушает 8081, Vite проксирует `/health`, `/graph`, `/tags`, `/events`,
+`/search`):
+
+```bash
+cd web
+npm install
+npm run dev   # http://localhost:5174
+```
+
+Проверки: `npm run typecheck`, `npm run lint`, `npm run test -- --run`, `npm run build`.
+В production Axum раздаёт `web/dist`. См. [ADR 008](docs/decisions/008-web-ui-graph-timeline.md).
 
 
 ## Документация

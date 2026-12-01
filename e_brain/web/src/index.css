@@ -1,0 +1,185 @@
+@import './styles/tokens.css';
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+/* Шапка дашборда */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--header-height);
+  padding: 0 var(--space-15);
+  border-bottom: var(--border-width) solid var(--color-border-neutral);
+}
+
+.app-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-nav-size);
+  font-weight: var(--font-weight-control);
+  color: var(--color-text);
+}
+
+.app-logo__mark {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.app-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+/* Иконочные кнопки */
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition:
+    color var(--duration-base) var(--ease-standard),
+    background-color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
+}
+
+.icon-button:hover {
+  color: var(--color-text);
+  background: var(--color-surface-input);
+}
+
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Тумблер темы: солнце и луна перетекают по opacity */
+
+.theme-toggle__icons {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.theme-toggle__icon {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+.theme-toggle__icon.is-active {
+  opacity: 1;
+}
+
+/* Индикатор состояния сервиса */
+
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-meta-size);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.health__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+}
+
+.health--online .health__dot {
+  background: var(--color-accent);
+}
+
+.health--degraded .health__dot {
+  background: var(--color-text-secondary);
+}
+
+.health--offline .health__dot {
+  background: var(--color-danger);
+}
+
+/* Сцена графа: на этом этапе — пустое состояние */
+
+.graph-stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+  place-items: center;
+}
+
+.graph-stage__empty {
+  max-width: 420px;
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.graph-stage__title {
+  margin: 0;
+  font-size: var(--font-body-lg-size);
+  font-weight: var(--font-weight-control);
+  color: var(--color-text);
+}
+
+.graph-stage__hint {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-meta-size);
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 900px) {
+  .app-header {
+    padding: 0 var(--space-6);
+  }
+}
+
+@media (max-width: 640px) {
+  .app-header {
+    padding: 0 var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-button,
+  .theme-toggle__icon {
+    transition: none;
+  }
+}

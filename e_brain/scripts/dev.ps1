@@ -1,7 +1,9 @@
-﻿# Запускает e_brain. Ctrl+C останавливает сервис и его дочерние процессы.
+﻿# Запускает e_brain: API и dev-сервер UI. Ctrl+C останавливает оба дерева процессов.
 # Первый запуск скачивает модель (~465 МБ) в .fastembed_cache.
 param(
   [switch] $CheckOnly,
+  [switch] $NoWeb,
+  [switch] $NoBrowser,
   [string] $BindAddr = '127.0.0.1:8081'
 )
 
@@ -34,6 +36,25 @@ $env:BIND_ADDR = $BindAddr
 $port = [int]($BindAddr -replace '^.*:', '')
 $cacheDir = if ($env:FASTEMBED_CACHE_DIR) { $env:FASTEMBED_CACHE_DIR } else { Join-Path $root '.fastembed_cache' }
 
+$webRoot = Join-Path $root 'web'
+$webPort = 5174
+$webEnabled = -not $NoWeb
+# npm — .cmd-обёртка; Get-Command npm в PowerShell может вернуть npm.ps1, который
+# cmd.exe не запускает, поэтому ищем именно npm.cmd.
+$npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
+if (-not $npm) {
+  $npmCandidate = Join-Path $env:ProgramFiles 'nodejs\npm.cmd'
+  if (Test-Path -LiteralPath $npmCandidate) { $npm = $npmCandidate }
+}
+if ($webEnabled -and -not $npm) {
+  Write-Host 'npm не найден: UI не будет запущен. Установите Node.js 20+.' -ForegroundColor Yellow
+  $webEnabled = $false
+}
+if ($webEnabled -and -not (Test-Path -LiteralPath (Join-Path $webRoot 'package.json'))) {
+  Write-Host "Не найден $webRoot\package.json: UI не будет запущен." -ForegroundColor Yellow
+  $webEnabled = $false
+}
+
 if ($CheckOnly) {
   Write-Host 'Конфигурация запуска e_brain проверена:' -ForegroundColor Green
   Write-Host "  cargo:           $cargo"
@@ -43,6 +64,14 @@ if ($CheckOnly) {
   Write-Host "  KAFKA_TOPIC:     $env:KAFKA_TOPIC"
   Write-Host "  KAFKA_SYNC_TOPIC: $env:KAFKA_SYNC_TOPIC"
   Write-Host "  BIND_ADDR:       $env:BIND_ADDR"
+  if ($webEnabled) {
+    Write-Host "  web:             http://localhost:$webPort (npm: $npm)"
+    if (-not (Test-Path -LiteralPath (Join-Path $webRoot 'node_modules'))) {
+      Write-Host '  web deps:        не установлены (npm install выполнится при запуске)' -ForegroundColor Yellow
+    }
+  } else {
+    Write-Host '  web:             disabled'
+  }
   if (Test-Path -LiteralPath $cacheDir) {
     Write-Host "  cache:           $cacheDir" -ForegroundColor Green
   } else {
@@ -96,13 +125,41 @@ function Wait-ForPort([int] $Port, [int] $TimeoutSeconds, $Process = $null) {
   return $false
 }
 
+# Запускает `npm run dev` через cmd.exe: npm — это .cmd-обёртка, и Start-Process
+# с -NoNewWindow не запускает её напрямую. Дерево cmd → npm → node чистится
+# общим Get-ProcessTree.
+function Start-WebDev([string] $NpmPath, [string] $WorkingDirectory) {
+  $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+  $startInfo.FileName = $env:ComSpec
+  $startInfo.Arguments = "/c `"`"$NpmPath`" run dev`""
+  $startInfo.UseShellExecute = $false
+  $startInfo.WorkingDirectory = $WorkingDirectory
+  return [System.Diagnostics.Process]::Start($startInfo)
+}
+
 Write-Host "e_brain: http://$BindAddr" -ForegroundColor Cyan
+if ($webEnabled) { Write-Host "UI: http://localhost:$webPort" -ForegroundColor Cyan }
 Write-Host "DB: $env:DATABASE_URL | model: $env:EMBEDDING_MODEL" -ForegroundColor Cyan
 if (-not (Test-Path -LiteralPath $cacheDir)) {
   Write-Host "Первый запуск скачает модель (~465 МБ) в $cacheDir — это может занять время." -ForegroundColor Yellow
 }
 
+if ($webEnabled -and -not (Test-Path -LiteralPath (Join-Path $webRoot 'node_modules'))) {
+  Write-Host 'Устанавливаю зависимости web...' -ForegroundColor Cyan
+  Push-Location $webRoot
+  try {
+    & $npm install
+  } finally {
+    Pop-Location
+  }
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host 'npm install завершился с ошибкой: UI не будет запущен.' -ForegroundColor Yellow
+    $webEnabled = $false
+  }
+}
+
 $service = Start-Process $cargo -ArgumentList 'run' -WorkingDirectory $root -NoNewWindow -PassThru
+$web = $null
 
 try {
   if (-not (Wait-ForPort $port 900 $service)) {
@@ -115,9 +172,22 @@ try {
   }
 
   Write-Host "e_brain готов: http://$BindAddr/health" -ForegroundColor Green
+
+  if ($webEnabled) {
+    $web = Start-WebDev $npm $webRoot
+    if (Wait-ForPort $webPort 120 $web) {
+      Write-Host "UI готов: http://localhost:$webPort" -ForegroundColor Green
+      if (-not $NoBrowser) { Start-Process "http://localhost:$webPort" }
+    } else {
+      Write-Host 'UI не ответил за 120 с. Смотрите вывод Vite выше.' -ForegroundColor Yellow
+    }
+  }
+
   Wait-Process -Id $service.Id -ErrorAction SilentlyContinue
 } finally {
-  foreach ($procId in Get-ProcessTree @($service.Id)) {
+  $rootIds = @($service.Id)
+  if ($null -ne $web) { $rootIds += $web.Id }
+  foreach ($procId in Get-ProcessTree $rootIds) {
     Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
   }
 }

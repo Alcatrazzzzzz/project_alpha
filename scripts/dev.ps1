@@ -5,6 +5,7 @@ param(
   [switch] $NoLocalAi,
   [switch] $CheckOnly,
   [switch] $SkipBroker,
+  [switch] $NoWeb,
   [string] $EBrainBindAddr = '127.0.0.1:8081'
 )
 
@@ -88,6 +89,8 @@ $brainArgs = @(
   '-BindAddr', $EBrainBindAddr
 )
 if ($CheckOnly) { $brainArgs += '-CheckOnly' }
+if ($NoBrowser) { $brainArgs += '-NoBrowser' }
+if ($NoWeb) { $brainArgs += '-NoWeb' }
 
 # Windows не переписывает ParentProcessId после смерти родителя, поэтому обход находит
 # и осиротевшие процессы: дочерний dev-скрипт успевает выйти по Ctrl+C раньше, чем
@@ -131,7 +134,12 @@ if ($CheckOnly) {
   Invoke-BrokerUpdate
   Write-Host 'Запускаю life_scheduler и e_brain...' -ForegroundColor Cyan
   Write-Host 'life_scheduler: API http://localhost:5148, Web http://localhost:5173' -ForegroundColor Cyan
-  Write-Host "e_brain: http://$EBrainBindAddr" -ForegroundColor Cyan
+  Write-Host "e_brain: API http://$EBrainBindAddr" -ForegroundColor Cyan
+  if (-not $NoWeb) {
+    Write-Host 'e_brain: Web http://localhost:5174' -ForegroundColor Cyan
+  } else {
+    Write-Host 'e_brain: Web отключён (-NoWeb)' -ForegroundColor Yellow
+  }
   Write-Host 'Ctrl+C останавливает оба сервиса.' -ForegroundColor Cyan
 }
 

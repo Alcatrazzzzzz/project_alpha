@@ -18,9 +18,10 @@ life_scheduler. Объём данных локальный — тысячи со
 - **Стек.** Vite + React 19 + TypeScript strict + TanStack Query. Код не шарится с
   life_scheduler; токены палитры копируются из `life_scheduler/src/Web/src/index.css`
   в собственный `tokens.css` с пометкой происхождения.
-- **Запуск.** В dev Vite проксирует `/api` на `127.0.0.1:8081`; в prod Axum отдаёт
-  `web/dist` через `ServeDir` с fallback на `index.html`. Один процесс для API и UI,
-  отдельный веб-сервер не нужен.
+- **Запуск.** В dev Vite проксирует API-маршруты (`/health`, `/graph`, `/tags`,
+  `/events`, `/search`) на `127.0.0.1:8081`; в prod Axum отдаёт `web/dist` через
+  `ServeDir` с fallback на `index.html`. Один процесс для API и UI, отдельный
+  веб-сервер не нужен.
 - **Рендеринг.** `3d-force-graph` инстанцируется напрямую (без React-обёртки) внутри
   компонента; камера по умолчанию смотрит вдоль Z, z-координаты узлов около нуля —
   картинка как в референсах, орбита доступна.
