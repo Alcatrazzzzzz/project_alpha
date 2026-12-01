@@ -148,29 +148,37 @@ body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  /* Космическая сцена всегда тёмная, но собрана из палитры проекта:
-     тёмный фон уходит в тёплый акцент. */
-  background:
-    radial-gradient(
-      130% 90% at 78% 4%,
-      color-mix(in srgb, var(--color-accent) 22%, transparent) 0%,
-      transparent 55%
-    ),
-    linear-gradient(
-      to right,
-      #141413 0%,
-      color-mix(in srgb, var(--color-accent) 14%, #141413) 55%,
-      color-mix(in srgb, var(--color-accent) 34%, #141413) 100%
-    );
+  /* Глубокая тёплая сцена: мягкий медный свет в центре уходит в почти чёрный
+     по краям. Никакой сетки — только плавный радиальный градиент. */
+  background: radial-gradient(
+    78% 68% at 50% 42%,
+    color-mix(in srgb, var(--color-accent) 14%, #17110e) 0%,
+    color-mix(in srgb, var(--color-accent) 6%, #0d0a08) 48%,
+    #080605 100%
+  );
 }
 
-/* Мелкое зерно поверх градиента, как плёнка в референсах */
+/* Едва заметное зерно поверх градиента, чтобы фон не выглядел плоским */
 .graph-stage::after {
   position: absolute;
   z-index: 0;
   inset: 0;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-  opacity: 0.045;
+  opacity: 0.018;
+  pointer-events: none;
+  content: '';
+}
+
+/* Виньетка: мягко затемняет края и держит взгляд в центре сцены */
+.graph-stage::before {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: radial-gradient(
+    115% 95% at 50% 45%,
+    transparent 38%,
+    rgba(5, 3, 2, 0.5) 100%
+  );
   pointer-events: none;
   content: '';
 }
@@ -181,19 +189,67 @@ body {
   inset: 0;
 }
 
+/* Парящие подписи ключевых узлов: без плашек, тонкий текст с мягкой тенью */
+
+.graph-labels {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.graph-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+}
+
+.graph-label__title {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: rgba(250, 249, 245, 0.88);
+  letter-spacing: 0.01em;
+  transition: color var(--duration-base) var(--ease-standard);
+}
+
+.graph-label__date {
+  font-size: 10px;
+  font-weight: 300;
+  color: rgba(250, 249, 245, 0.42);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: color var(--duration-base) var(--ease-standard);
+}
+
+.graph-label.is-active .graph-label__title {
+  color: #ffffff;
+}
+
+.graph-label.is-active .graph-label__date {
+  color: rgba(250, 249, 245, 0.68);
+}
+
 .graph-stage__watermark {
   position: absolute;
   z-index: 0;
   display: grid;
   inset: 0;
-  font-size: clamp(110px, 16vw, 240px);
+  font-size: clamp(90px, 13vw, 200px);
   font-weight: 900;
   line-height: 1;
-  color: var(--color-accent);
-  letter-spacing: -0.05em;
+  color: #faf9f5;
+  letter-spacing: 0.04em;
   pointer-events: none;
   user-select: none;
-  opacity: 0.085;
+  opacity: 0.035;
   place-items: center;
 }
 
@@ -208,32 +264,18 @@ body {
   align-items: center;
   gap: var(--space-1);
   font-size: var(--font-group-label-size);
-  color: var(--color-accent);
-  letter-spacing: 0.22em;
+  font-weight: 300;
+  color: rgba(250, 249, 245, 0.55);
+  letter-spacing: 0.26em;
   text-transform: uppercase;
   pointer-events: none;
   user-select: none;
   transform: translateX(-50%);
-  animation: stage-hint-glow 8s infinite;
 }
 
 .graph-stage__scroll-hint-sub {
-  color: color-mix(in srgb, var(--color-accent) 60%, transparent);
-  letter-spacing: 0.16em;
-}
-
-@keyframes stage-hint-glow {
-  35% {
-    text-shadow: 0 0 0 rgba(217, 119, 87, 0);
-  }
-
-  50% {
-    text-shadow: 0 0 20px rgba(217, 119, 87, 0.85);
-  }
-
-  65% {
-    text-shadow: 0 0 0 rgba(217, 119, 87, 0);
-  }
+  color: rgba(250, 249, 245, 0.3);
+  letter-spacing: 0.18em;
 }
 
 .graph-stage__scroll-hint::after {
@@ -241,7 +283,7 @@ body {
   height: 26px;
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--color-accent) 80%, transparent),
+    rgba(250, 249, 245, 0.45),
     transparent
   );
   content: '';
@@ -306,36 +348,23 @@ body {
   border-radius: var(--radius-control-sm);
 }
 
-/* Подсказка узла: float-tooltip рисует тёмную плашку, приводим её к космосу */
-
-.graph-stage .float-tooltip-kap {
-  padding: var(--space-2) var(--space-3);
-  font: var(--font-meta-size) / 1.4 var(--sans);
-  color: #faf9f5;
-  background: rgba(20, 20, 19, 0.9);
-  border: var(--border-width) solid
-    color-mix(in srgb, var(--color-accent) 40%, transparent);
-  border-radius: var(--radius-control-sm);
-  box-shadow: 0 0 24px rgba(217, 119, 87, 0.3);
-}
-
-/* Плавающие контролы поверх тёмной сцены — стеклянные, в акценте проекта,
-   независимо от темы приложения. */
+/* Плавающие контролы поверх тёмной сцены — тихие, стеклянные, в тоне фона,
+   акцент остаётся только точечным (primary-кнопка и активное состояние). */
 .stage-controls .stage-button {
-  color: #faf9f5;
-  background: rgba(20, 20, 19, 0.62);
-  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  color: rgba(250, 249, 245, 0.9);
+  background: rgba(16, 12, 10, 0.55);
+  border-color: rgba(250, 249, 245, 0.12);
   backdrop-filter: blur(8px);
 }
 
 .stage-controls .stage-button:hover {
-  background: rgba(38, 38, 36, 0.82);
-  border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  background: rgba(30, 23, 19, 0.75);
+  border-color: rgba(250, 249, 245, 0.24);
 }
 
 .stage-controls .stage-button[aria-expanded='true'] {
   color: var(--color-accent);
-  border-color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
 
 .stage-controls .stage-button--primary {

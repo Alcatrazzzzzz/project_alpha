@@ -184,12 +184,13 @@ npm run e2e
 считает embeddings локально и отдаёт hybrid-поиск. Отдельный процесс, не часть
 .NET API: .NET публикует изменения в Kafka, прямого доступа к `memory.db` нет.
 Визуализация памяти — отдельный фронтенд `web/` (React 19 + TypeScript; тёмный
-космический граф-тоннель по оси времени с кольцевой раскладкой узлов, фильтры по
-диапазону и тегам, карточка события и создание событий); решения —
+космический граф-тоннель по оси времени с групповой раскладкой узлов по связям,
+фильтры по диапазону и тегам, карточка события и создание событий); решения —
 [ADR 008](e_brain/docs/decisions/008-web-ui-graph-timeline.md),
 [ADR 011](e_brain/docs/decisions/011-timeline-depth-navigation.md),
-[ADR 012](e_brain/docs/decisions/012-graph-glow-disks-project-palette.md) и
-[ADR 013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md).
+[ADR 012](e_brain/docs/decisions/012-graph-glow-disks-project-palette.md),
+[ADR 013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md) и
+[ADR 014](e_brain/docs/decisions/014-connectivity-group-layout.md).
 
 ### Стек
 
@@ -287,6 +288,7 @@ cargo fmt --check
 | [011](e_brain/docs/decisions/011-timeline-depth-navigation.md) | Навигация по графу вдоль оси времени |
 | [012](e_brain/docs/decisions/012-graph-glow-disks-project-palette.md) | Граф как космос: glow-диски и палитра проекта |
 | [013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md) | Камера-риг и полый тоннель раскладки |
+| [014](e_brain/docs/decisions/014-connectivity-group-layout.md) | Групповая раскладка графа по компонентам связности |
 
 ## Документация
 

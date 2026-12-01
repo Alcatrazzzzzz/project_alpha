@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { GraphResponse } from '../api/graph'
-import { buildGraph, TIMELINE_DEPTH, UNTAGGED_COLOR } from './buildGraph'
+import {
+  buildGraph,
+  TIMELINE_DEPTH,
+  UNTAGGED_COLOR,
+  type GraphNodeObject,
+} from './buildGraph'
 
 function response(overrides: Partial<GraphResponse> = {}): GraphResponse {
   return {
@@ -43,6 +48,67 @@ function response(overrides: Partial<GraphResponse> = {}): GraphResponse {
   }
 }
 
+/** Two components: a chain and a small hub with a sub-branch. */
+function layoutResponse(): GraphResponse {
+  const tags = new Map<string, { id: string; name: string; color: string; preset: boolean }>()
+  const node = (id: string, month: number, tagId: string) => {
+    if (!tags.has(tagId)) {
+      tags.set(tagId, { id: tagId, name: tagId, color: '#d97757', preset: false })
+    }
+
+    return {
+      id,
+      occurred_at: new Date(Date.UTC(2020, month, 1)).toISOString(),
+      occurred_until: null,
+      source: 'test',
+      title: id,
+      entity_refs: [],
+      tag: tags.get(tagId) ?? null,
+    }
+  }
+
+  return {
+    nodes: [
+      node('a', 0, 'task'),
+      node('b', 1, 'event'),
+      node('c', 2, 'task'),
+      node('d', 2, 'event'),
+      node('e', 3, 'task'),
+      node('f', 4, 'event'),
+      node('g', 5, 'task'),
+      node('h', 6, 'event'),
+    ],
+    edges: [
+      { parent_id: 'a', child_id: 'b' },
+      { parent_id: 'b', child_id: 'c' },
+      { parent_id: 'd', child_id: 'e' },
+      { parent_id: 'd', child_id: 'f' },
+      { parent_id: 'f', child_id: 'g' },
+      { parent_id: 'f', child_id: 'h' },
+    ],
+    range: { min: '2020-01-01T00:00:00Z', max: '2020-07-01T00:00:00Z' },
+    truncated: false,
+  }
+}
+
+/** Shortest distance between the link segment and the z axis, in the xy plane. */
+function distanceToAxis(from: GraphNodeObject, to: GraphNodeObject): number {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const lengthSquared = dx * dx + dy * dy
+  const t =
+    lengthSquared === 0
+      ? 0
+      : Math.min(
+          Math.max(-(from.x * dx + from.y * dy) / lengthSquared, 0),
+          1,
+        )
+  const x = from.x + dx * t
+  const y = from.y + dy * t
+
+  return Math.hypot(x, y)
+}
+
 describe('buildGraph', () => {
   it('uses tag colors and falls back to the untagged color', () => {
     const graph = buildGraph(response())
@@ -70,7 +136,7 @@ describe('buildGraph', () => {
     expect(graph.links).toEqual([])
   })
 
-  it('seeds deterministic positions and keeps one radius per tag', () => {
+  it('seeds deterministic positions with a wide random radial spread', () => {
     const first = buildGraph(response())
     const second = buildGraph(response())
 
@@ -78,9 +144,10 @@ describe('buildGraph', () => {
       second.nodes.map((node) => [node.x, node.y, node.z]),
     )
 
-    const firstRadius = Math.hypot(first.nodes[0].x, first.nodes[0].y)
-    const secondRadius = Math.hypot(first.nodes[1].x, first.nodes[1].y)
-    expect(Math.abs(firstRadius - secondRadius)).toBeLessThan(1e-9)
+    const radii = first.nodes.map((node) => Math.hypot(node.x, node.y))
+    expect(Math.min(...radii)).toBeGreaterThanOrEqual(130)
+    expect(Math.max(...radii)).toBeLessThanOrEqual(620)
+    expect(new Set(radii.map((radius) => Math.round(radius))).size).toBeGreaterThan(1)
   })
 
   it('lays events along the timeline axis by occurred_at', () => {
@@ -98,12 +165,26 @@ describe('buildGraph', () => {
     expect(graph.timeMax).toBe(end)
   })
 
-  it('gives every link a gentle random curvature', () => {
+  it('reports the busiest degree so sizes can be normalized', () => {
     const graph = buildGraph(response())
 
+    expect(graph.maxDegree).toBe(2)
     expect(graph.links).toHaveLength(2)
+  })
+
+  it('keeps straight links out of the camera tunnel', () => {
+    const graph = buildGraph(layoutResponse())
+    const byId = new Map(graph.nodes.map((node) => [node.id, node]))
+
     for (const link of graph.links) {
-      expect(Math.abs(link.curvature)).toBeLessThanOrEqual(0.35)
+      const source = byId.get(link.sourceId)
+      const target = byId.get(link.targetId)
+      expect(source).toBeDefined()
+      expect(target).toBeDefined()
+
+      expect(
+        distanceToAxis(source as GraphNodeObject, target as GraphNodeObject),
+      ).toBeGreaterThan(100)
     }
   })
 

@@ -5,17 +5,22 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import {
   AdditiveBlending,
+  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
+  Color,
   Euler,
   Float32BufferAttribute,
   Fog,
   Group,
+  Line,
   Points,
   PointsMaterial,
+  ShaderMaterial,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
+  Vector3,
 } from 'three'
 import type { GraphResponse } from '../api/graph'
 import {
@@ -24,7 +29,7 @@ import {
   type SimLink,
   type SimNode,
 } from './buildGraph'
-import { withAlpha } from './palette'
+import { mixHex } from './palette'
 
 type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
 
@@ -37,10 +42,25 @@ const MAX_OFFSET = 6000
 const MIN_TARGET_Z = -TIMELINE_DEPTH - 50
 const MAX_TARGET_Z = 300
 
-/** World size of a base node disc; larger nodes scale this up. */
-const NODE_SIZE = 20
-/** How much larger the colored glow is than the white core. */
-const HALO_SCALE = 1.45
+/** World size of a hub node; leaf nodes scale down from here. */
+const NODE_SIZE = 18
+const NODE_SCALE_MIN = 0.24
+const NODE_SCALE_SPAN = 2
+/** Above 1, most nodes cluster near the small end and only hubs jump in size. */
+const NODE_SCALE_CURVE = 1.5
+const HALO_SCALE_MIN = 1.6
+const HALO_SCALE_SPAN = 1
+const HALO_ALPHA_MIN = 0.05
+const HALO_ALPHA_SPAN = 0.55
+const HOVER_SCALE = 1.3
+
+/** Floating labels follow the current timeline position, like the reference. */
+const LABEL_LIMIT = 4
+
+/** Distance band where nodes are sharp; beyond it they fade and soften. */
+const DEPTH_NEAR = 550
+const DEPTH_FAR = 2700
+const DEPTH_MIN_FADE = 0.3
 
 /** How far the camera tilts toward the pointer, in radians. */
 const MAX_YAW = 0.6
@@ -49,8 +69,46 @@ const MAX_PITCH = 0.4
 /** Project palette (dark theme tokens) recolored for the always-dark stage. */
 const LINK_COLOR = '#d97757'
 const STAR_COLOR = '#b6a89e'
+/** Warm off-white core, so nodes read as bright pinpricks, not neon. */
+const CORE_COLOR = '#fbf7f0'
+/** Warm copper the tag colors are pulled toward, so the aura stays noble. */
+const GLOW_COLOR = '#e08a5f'
 /** Dark warm tone distant nodes dissolve into. */
-const FOG_COLOR = 0x2a1d18
+const FOG_COLOR = 0x0a0807
+
+/** Gradient + depth fade for links: bright at the parent, thin at the child. */
+const LINK_VERTEX_SHADER = `
+  attribute float aFade;
+  attribute float aDim;
+  varying float vFade;
+  varying float vDim;
+  varying float vDepth;
+
+  void main() {
+    vFade = aFade;
+    vDim = aDim;
+    vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+    vDepth = -viewPosition.z;
+    gl_Position = projectionMatrix * viewPosition;
+  }
+`
+
+const LINK_FRAGMENT_SHADER = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uNear;
+  uniform float uFar;
+  uniform float uMinAlpha;
+  varying float vFade;
+  varying float vDim;
+  varying float vDepth;
+
+  void main() {
+    float along = mix(1.0, 0.12, vFade);
+    float depth = clamp(1.0 - (vDepth - uNear) / (uFar - uNear), uMinAlpha, 1.0);
+    gl_FragColor = vec4(uColor, uOpacity * along * vDim * depth);
+  }
+`
 
 /** Imperative actions the stage's dashboard buttons can trigger. */
 export interface GraphControls {
@@ -74,12 +132,25 @@ interface CameraRig {
   lookYTarget: number
 }
 
-const ESCAPES: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
+/** Everything the render loop needs to fade one node and place its label. */
+interface NodeVisual {
+  node: SimNode
+  group: Group
+  core: Sprite
+  halo: Sprite
+  coreMaterial: SpriteMaterial
+  haloMaterial: SpriteMaterial
+  /** Degree normalized to the busiest hub, 0..1. */
+  norm: number
+  size: number
+  haloSize: number
+  coreAlpha: number
+  haloAlpha: number
+  hoverScale: number
+  label: HTMLDivElement
+  /** Cached label box, measured once; text never changes. */
+  labelWidth: number
+  labelHeight: number
 }
 
 interface GraphCanvasProps {
@@ -120,8 +191,9 @@ function initialRig(): CameraRig {
  * few degrees for a 3D parallax. Dragging never moves the camera. Holding Alt
  * pauses both travel and the pointer tilt.
  *
- * Nodes are billboarded discs with a solid, opaque core and a small alpha
- * gradient at the rim, so they read as solid stars rather than haze.
+ * Depth is sold with light: near nodes are small and sharp, far ones fade,
+ * soften their halo and lose their links' brightness. Floating labels track the
+ * events closest to the current time plane, while leaf nodes stay as bright dust.
  */
 export function GraphCanvas({
   data,
@@ -139,9 +211,13 @@ export function GraphCanvas({
   const rigRef = useRef<CameraRig>(initialRig())
   const focusReturnRef = useRef<{ depth: number; offset: number } | null>(null)
   const focusedRef = useRef(false)
-  const nodeSpritesRef = useRef(new Map<string, Group>())
-  const materialsRef = useRef(new Map<string, SpriteMaterial>())
+  const visualsRef = useRef(new Map<string, NodeVisual>())
+  const linkObjectsRef = useRef(new Map<string, Line>())
+  const labelLayerRef = useRef<HTMLDivElement | null>(null)
+  const maxDegreeRef = useRef(1)
+  const resetObjectsRef = useRef<(() => void) | null>(null)
   const syncStylesRef = useRef<(() => void) | null>(null)
+  const updateVisualsRef = useRef<(() => void) | null>(null)
   const handlersRef = useRef({ onSelect, onTimelinePosition, onTraveled })
   const graph = useMemo(() => buildGraph(data), [data])
 
@@ -162,83 +238,158 @@ export function GraphCanvas({
 
     const discTexture = createDiscTexture()
     const haloTexture = createHaloTexture()
-    const materials = materialsRef.current
-    const sprites = nodeSpritesRef.current
+    const visuals = visualsRef.current
+    const linkObjects = linkObjectsRef.current
     const rig = rigRef.current
 
-    const coreMaterialFor = (dimmed: boolean) => {
-      const key = `core|${dimmed ? 'dim' : 'full'}`
-      let material = materials.get(key)
-      if (!material) {
-        material = new SpriteMaterial({
-          map: discTexture,
-          color: '#ffffff',
-          transparent: true,
-          opacity: dimmed ? 0.15 : 1,
-          depthWrite: false,
-        })
-        materials.set(key, material)
-      }
+    const labelLayer = document.createElement('div')
+    labelLayer.className = 'graph-labels'
+    labelLayer.setAttribute('aria-hidden', 'true')
+    element.appendChild(labelLayer)
+    labelLayerRef.current = labelLayer
 
-      return material
+    const linkMaterial = new ShaderMaterial({
+      uniforms: {
+        uColor: { value: new Color(LINK_COLOR) },
+        uOpacity: { value: 1.8 },
+        uNear: { value: DEPTH_NEAR },
+        uFar: { value: DEPTH_FAR },
+        uMinAlpha: { value: 0.1 },
+      },
+      vertexShader: LINK_VERTEX_SHADER,
+      fragmentShader: LINK_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    })
+
+    let hoveredId: string | null = null
+
+    const hideLabel = (visual: NodeVisual) => {
+      if (visual.label.style.opacity !== '0') {
+        visual.label.style.opacity = '0'
+      }
     }
 
-    const haloMaterialFor = (color: string, dimmed: boolean) => {
-      const key = `halo|${color}|${dimmed ? 'dim' : 'full'}`
-      let material = materials.get(key)
-      if (!material) {
-        material = new SpriteMaterial({
-          map: haloTexture,
-          color,
-          transparent: true,
-          opacity: dimmed ? 0.12 : 1,
-          blending: AdditiveBlending,
-          depthWrite: false,
-        })
-        materials.set(key, material)
-      }
+    const isDimmedLink = (link: SimLink) =>
+      dimmedRef.current.has(link.sourceId) ||
+      dimmedRef.current.has(link.targetId)
 
-      return material
+    const createLinkObject = (link: SimLink) => {
+      const geometry = new BufferGeometry()
+      geometry.setAttribute(
+        'position',
+        new Float32BufferAttribute(new Float32Array(6), 3),
+      )
+      geometry.setAttribute(
+        'aFade',
+        new Float32BufferAttribute(new Float32Array([0, 1]), 1),
+      )
+      const dim = isDimmedLink(link) ? 0.3 : 1
+      geometry.setAttribute(
+        'aDim',
+        new Float32BufferAttribute(new Float32Array([dim, dim]), 1),
+      )
+
+      const line = new Line(geometry, linkMaterial)
+      line.userData = { sourceId: link.sourceId, targetId: link.targetId }
+      linkObjects.set(`${link.sourceId}->${link.targetId}`, line)
+
+      return line
     }
 
     const createNodeObject = (node: SimNode) => {
-      const color = node.color
-      const size = NODE_SIZE * Math.cbrt(node.val)
       const dimmed = dimmedRef.current.has(node.id)
-      const group = new Group()
+      const maxDegree = Math.max(maxDegreeRef.current, 1)
+      const norm = Math.min(node.degree, maxDegree) / maxDegree
+      const size =
+        NODE_SIZE *
+        (NODE_SCALE_MIN + NODE_SCALE_SPAN * Math.pow(norm, NODE_SCALE_CURVE))
+      const haloSize = size * (HALO_SCALE_MIN + HALO_SCALE_SPAN * norm)
+      const coreAlpha = dimmed ? 0.1 : 1
+      const haloAlpha = dimmed
+        ? 0.03
+        : HALO_ALPHA_MIN + HALO_ALPHA_SPAN * Math.pow(norm, 1.2)
 
-      const halo = new Sprite(haloMaterialFor(color, dimmed))
-      halo.scale.setScalar(size * HALO_SCALE)
-      halo.renderOrder = 0
-
-      const core = new Sprite(coreMaterialFor(dimmed))
+      const coreMaterial = new SpriteMaterial({
+        map: discTexture,
+        color: CORE_COLOR,
+        transparent: true,
+        opacity: coreAlpha,
+        depthWrite: false,
+      })
+      const core = new Sprite(coreMaterial)
       core.scale.setScalar(size)
       core.renderOrder = 1
 
+      const haloMaterial = new SpriteMaterial({
+        map: haloTexture,
+        color: mixHex(node.color, GLOW_COLOR, 0.62),
+        transparent: true,
+        opacity: haloAlpha,
+        blending: AdditiveBlending,
+        depthWrite: false,
+      })
+      const halo = new Sprite(haloMaterial)
+      halo.scale.setScalar(haloSize)
+      halo.renderOrder = 0
+
+      const group = new Group()
       group.add(halo, core)
-      group.userData = { color, halo, core }
-      sprites.set(node.id, group)
+
+      const label = createLabelElement(labelLayer, node)
+      label.style.opacity = '0'
+
+      const visual: NodeVisual = {
+        node,
+        group,
+        core,
+        halo,
+        coreMaterial,
+        haloMaterial,
+        norm,
+        size,
+        haloSize,
+        coreAlpha,
+        haloAlpha,
+        hoverScale: 1,
+        label,
+        labelWidth: 0,
+        labelHeight: 0,
+      }
+      group.userData = visual
+      visuals.set(node.id, visual)
 
       return group
     }
 
-    const linkColor = (link: SimLink) =>
-      dimmedRef.current.has(link.sourceId) || dimmedRef.current.has(link.targetId)
-        ? withAlpha(LINK_COLOR, 0.16)
-        : withAlpha(LINK_COLOR, 0.85)
-
     const syncStyles = () => {
-      for (const [id, group] of sprites) {
-        const dimmed = dimmedRef.current.has(id)
-        const { color, halo, core } = group.userData as {
-          color: string
-          halo: Sprite
-          core: Sprite
-        }
-        halo.material = haloMaterialFor(color, dimmed)
-        core.material = coreMaterialFor(dimmed)
+      for (const visual of visuals.values()) {
+        const dimmed = dimmedRef.current.has(visual.node.id)
+        visual.coreAlpha = dimmed ? 0.1 : 1
+        visual.haloAlpha = dimmed
+          ? 0.03
+          : HALO_ALPHA_MIN + HALO_ALPHA_SPAN * Math.pow(visual.norm, 1.2)
       }
-      engine.linkColor(linkColor)
+
+      for (const line of linkObjects.values()) {
+        const { sourceId, targetId } = line.userData as {
+          sourceId: string
+          targetId: string
+        }
+        const dim =
+          dimmedRef.current.has(sourceId) || dimmedRef.current.has(targetId)
+            ? 0.3
+            : 1
+        const attribute = line.geometry.getAttribute('aDim')
+        const dimAttribute = attribute as BufferAttribute
+        for (let index = 0; index < dimAttribute.count; index += 1) {
+          dimAttribute.setX(index, dim)
+        }
+        dimAttribute.needsUpdate = true
+      }
+
+      updateVisualsRef.current?.()
     }
     syncStylesRef.current = syncStyles
 
@@ -259,8 +410,10 @@ export function GraphCanvas({
     }
 
     const euler = new Euler()
+    const projected = new Vector3()
     const DEPTH_EASE = 0.16
     const LOOK_EASE = 0.08
+    const HOVER_EASE = 0.18
     let frozen = false
     let lastEmit = Number.NaN
     let frame = 0
@@ -278,6 +431,8 @@ export function GraphCanvas({
         euler.set(-rig.lookY * MAX_PITCH, -rig.lookX * MAX_YAW, 0),
       )
 
+      updateVisualsRef.current?.()
+
       const rounded = Math.round(rig.depth * 2) / 2
       if (rounded !== lastEmit) {
         lastEmit = rounded
@@ -285,6 +440,142 @@ export function GraphCanvas({
       }
       frame = requestAnimationFrame(step)
     }
+
+    /**
+     * Applies distance-based light: far nodes fade, grow a softer halo and lose
+     * contrast; near ones stay crisp. Also drives hover scale and label placement.
+     */
+    const labelCandidates: {
+      visual: NodeVisual
+      x: number
+      y: number
+      dz: number
+      fade: number
+      hovered: boolean
+      timeDistance: number
+    }[] = []
+    const placedLabels: {
+      left: number
+      top: number
+      right: number
+      bottom: number
+    }[] = []
+
+    const updateVisuals = () => {
+      const cameraZ = camera.position.z
+      const width = element.clientWidth || 1
+      const height = element.clientHeight || 1
+      const perspective = camera as unknown as { fov: number }
+      const fovScale = Math.tan((perspective.fov * Math.PI) / 360)
+      const dimmed = dimmedRef.current
+      labelCandidates.length = 0
+      placedLabels.length = 0
+
+      for (const visual of visuals.values()) {
+        const { node, group, core, halo } = visual
+        const dz = Math.abs((node.z ?? 0) - cameraZ)
+        const t = Math.min(
+          Math.max((dz - DEPTH_NEAR) / (DEPTH_FAR - DEPTH_NEAR), 0),
+          1,
+        )
+        const fade = 1 - (1 - DEPTH_MIN_FADE) * t
+
+        visual.coreMaterial.opacity = visual.coreAlpha * fade
+        visual.haloMaterial.opacity = visual.haloAlpha * fade * (1 - 0.35 * t)
+        core.scale.setScalar(visual.size * (1 + 0.16 * t))
+        halo.scale.setScalar(visual.haloSize * (1 + 0.55 * t))
+
+        const isHovered = node.id === hoveredId
+        const targetScale = isHovered ? HOVER_SCALE : 1
+        visual.hoverScale += (targetScale - visual.hoverScale) * HOVER_EASE
+        group.scale.setScalar(visual.hoverScale)
+
+        if (visual.label.classList.contains('is-active') !== isHovered) {
+          visual.label.classList.toggle('is-active', isHovered)
+        }
+
+        if (dimmed.has(node.id)) {
+          hideLabel(visual)
+          continue
+        }
+
+        projected.set(node.x ?? 0, node.y ?? 0, node.z ?? 0).project(camera)
+        if (projected.z > 1) {
+          hideLabel(visual)
+          continue
+        }
+
+        const x = (projected.x * 0.5 + 0.5) * width
+        const y = (-projected.y * 0.5 + 0.5) * height
+        if (x < -160 || x > width + 160 || y < -60 || y > height + 60) {
+          hideLabel(visual)
+          continue
+        }
+
+        labelCandidates.push({
+          visual,
+          x,
+          y,
+          dz,
+          fade,
+          hovered: isHovered,
+          timeDistance: Math.abs((node.z ?? 0) - rig.depth),
+        })
+      }
+
+      // Labels follow the current timeline position: the events closest to the
+      // camera's time plane win, so scrolling re-annotates the scene. Hovered
+      // nodes jump the queue, and overlapping labels stay hidden.
+      labelCandidates.sort(
+        (a, b) =>
+          Number(b.hovered) - Number(a.hovered) ||
+          a.timeDistance - b.timeDistance ||
+          b.visual.node.degree - a.visual.node.degree,
+      )
+
+      let shown = 0
+      for (const candidate of labelCandidates) {
+        const { visual, x, y, dz, fade, hovered } = candidate
+        if (!hovered && shown >= LABEL_LIMIT) {
+          hideLabel(visual)
+          continue
+        }
+
+        if (visual.labelWidth === 0) {
+          visual.labelWidth = visual.label.offsetWidth
+          visual.labelHeight = visual.label.offsetHeight
+        }
+
+        const radiusPx = (visual.size * height) / (2 * dz * fovScale)
+        const left = x + Math.max(12, radiusPx + 9)
+        const top = y - visual.labelHeight / 2
+        const rect = {
+          left,
+          top,
+          right: left + visual.labelWidth,
+          bottom: top + visual.labelHeight,
+        }
+        const collides = placedLabels.some(
+          (other) =>
+            rect.left < other.right &&
+            rect.right > other.left &&
+            rect.top < other.bottom &&
+            rect.bottom > other.top,
+        )
+
+        if (collides && !hovered) {
+          hideLabel(visual)
+          continue
+        }
+
+        placedLabels.push(rect)
+        shown += 1
+        visual.label.style.transform = `translate3d(${left}px, ${top}px, 0)`
+        visual.label.style.opacity = String(fade * (hovered ? 1 : 0.88))
+      }
+    }
+    updateVisualsRef.current = updateVisuals
+
     frame = requestAnimationFrame(step)
 
     const setFrozen = (value: boolean) => {
@@ -372,13 +663,13 @@ export function GraphCanvas({
       .showNavInfo(false)
       .enableNodeDrag(false)
       .nodeThreeObject((node) => createNodeObject(node))
-      .nodeLabel((node) => nodeLabel(node))
-      .linkCurvature((link) => link.curvature)
-      .linkOpacity(0.4)
-      .linkWidth(0.6)
-      .linkColor(linkColor)
+      .nodeLabel(() => '')
+      .linkThreeObject((link) => createLinkObject(link))
       .warmupTicks(30)
       .cooldownTicks(180)
+      .onNodeHover((node) => {
+        hoveredId = node?.id ?? null
+      })
       .onNodeClick((node) => {
         if (!focusedRef.current) {
           focusedRef.current = true
@@ -420,9 +711,9 @@ export function GraphCanvas({
     )
     const starMaterial = new PointsMaterial({
       color: STAR_COLOR,
-      size: 1.8,
+      size: 1.2,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.22,
       blending: AdditiveBlending,
       depthWrite: false,
       fog: false,
@@ -441,6 +732,22 @@ export function GraphCanvas({
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(element)
 
+    const resetObjects = () => {
+      for (const visual of visuals.values()) {
+        visual.coreMaterial.dispose()
+        visual.haloMaterial.dispose()
+        visual.label.remove()
+      }
+      visuals.clear()
+      for (const line of linkObjects.values()) {
+        line.geometry.dispose()
+      }
+      linkObjects.clear()
+      labelLayer.replaceChildren()
+      hoveredId = null
+    }
+    resetObjectsRef.current = resetObjects
+
     return () => {
       cancelAnimationFrame(frame)
       element.removeEventListener('wheel', handleWheel)
@@ -454,16 +761,17 @@ export function GraphCanvas({
       scene.remove(stars)
       starGeometry.dispose()
       starMaterial.dispose()
-      for (const material of materials.values()) {
-        material.dispose()
-      }
-      materials.clear()
+      resetObjects()
+      labelLayer.remove()
+      linkMaterial.dispose()
       discTexture.dispose()
       haloTexture.dispose()
-      sprites.clear()
+      labelLayerRef.current = null
       engine._destructor()
       engineRef.current = null
+      resetObjectsRef.current = null
       syncStylesRef.current = null
+      updateVisualsRef.current = null
       if (controlsRef) {
         controlsRef.current = null
       }
@@ -496,16 +804,18 @@ export function GraphCanvas({
       return
     }
 
+    resetObjectsRef.current?.()
     Object.assign(rigRef.current, initialRig())
     focusedRef.current = false
     focusReturnRef.current = null
     engine.camera().position.set(0, 0, START_OFFSET)
     engine.camera().quaternion.identity()
-    nodeSpritesRef.current.clear()
     timeRangeRef.current =
       graph.nodes.length > 0
         ? { min: graph.timeMin, max: graph.timeMax }
         : null
+
+    maxDegreeRef.current = Math.max(graph.maxDegree, 1)
 
     engine.graphData(graph)
     const range = timeRangeRef.current
@@ -515,6 +825,40 @@ export function GraphCanvas({
   }, [graph])
 
   return <div ref={containerRef} className="graph-stage__canvas" />
+}
+
+function createLabelElement(
+  layer: HTMLDivElement,
+  node: SimNode,
+): HTMLDivElement {
+  const label = document.createElement('div')
+  label.className = 'graph-label'
+
+  const title = document.createElement('span')
+  title.className = 'graph-label__title'
+  title.textContent = node.title
+
+  const date = document.createElement('span')
+  date.className = 'graph-label__date'
+  date.textContent = formatEventDate(node.occurredAt)
+
+  label.append(title, date)
+  layer.appendChild(label)
+
+  return label
+}
+
+function formatEventDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return ''
+  }
+
+  return date.toLocaleDateString('en', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
 }
 
 /**
@@ -538,10 +882,9 @@ function createDiscTexture(): CanvasTexture {
       center,
     )
     gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
-    gradient.addColorStop(0.82, 'rgba(255, 255, 255, 1)')
-    gradient.addColorStop(0.9, 'rgba(255, 255, 255, 0.82)')
-    gradient.addColorStop(0.95, 'rgba(255, 255, 255, 0.42)')
-    gradient.addColorStop(0.99, 'rgba(255, 255, 255, 0.1)')
+    gradient.addColorStop(0.88, 'rgba(255, 255, 255, 1)')
+    gradient.addColorStop(0.94, 'rgba(255, 255, 255, 0.85)')
+    gradient.addColorStop(0.985, 'rgba(255, 255, 255, 0.25)')
     gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
     context.fillStyle = gradient
     context.fillRect(0, 0, size, size)
@@ -553,7 +896,10 @@ function createDiscTexture(): CanvasTexture {
   return texture
 }
 
-/** Halo texture: a soft radial glow, tinted per node by its tag color. */
+/**
+ * Halo texture: a broad, low-energy radial aura. It only tints the air around
+ * a node, so large hubs glow without turning into neon.
+ */
 function createHaloTexture(): CanvasTexture {
   const size = 128
   const canvas = document.createElement('canvas')
@@ -570,11 +916,11 @@ function createHaloTexture(): CanvasTexture {
       center,
       center,
     )
-    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
-    gradient.addColorStop(0.55, 'rgba(255, 255, 255, 0.95)')
-    gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.8)')
-    gradient.addColorStop(0.82, 'rgba(255, 255, 255, 0.5)')
-    gradient.addColorStop(0.92, 'rgba(255, 255, 255, 0.2)')
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 0.6)')
+    gradient.addColorStop(0.3, 'rgba(255, 255, 255, 0.42)')
+    gradient.addColorStop(0.55, 'rgba(255, 255, 255, 0.24)')
+    gradient.addColorStop(0.78, 'rgba(255, 255, 255, 0.1)')
+    gradient.addColorStop(0.92, 'rgba(255, 255, 255, 0.03)')
     gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
     context.fillStyle = gradient
     context.fillRect(0, 0, size, size)
@@ -584,22 +930,4 @@ function createHaloTexture(): CanvasTexture {
   texture.needsUpdate = true
 
   return texture
-}
-
-function nodeLabel(node: SimNode): string {
-  const date = new Date(node.occurredAt)
-  const meta = Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleDateString('en', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      })
-  const tag = node.tagName ? ` · ${node.tagName}` : ''
-
-  return `<strong>${escapeHtml(node.title)}</strong><br><span>${escapeHtml(meta + tag)}</span>`
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ESCAPES[character] ?? character)
 }
