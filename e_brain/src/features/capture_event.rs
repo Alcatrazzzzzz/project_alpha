@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 use crate::shared::error::AppError;
@@ -32,6 +32,9 @@ pub(crate) struct CreateEventRequest {
     /// References to entities this event belongs to.
     #[serde(default)]
     pub(crate) entity_refs: Vec<String>,
+    /// Category of the event; when omitted the event has no tag.
+    #[serde(default)]
+    pub(crate) tag_id: Option<String>,
     /// Existing event to attach this one under, if any.
     #[serde(default)]
     pub(crate) parent_id: Option<Uuid>,
@@ -52,6 +55,11 @@ impl CreateEventRequest {
         }
         if self.title.trim().is_empty() {
             return Err(AppError::BadRequest("title must not be empty".to_owned()));
+        }
+        if let Some(tag_id) = &self.tag_id
+            && tag_id.trim().is_empty()
+        {
+            return Err(AppError::BadRequest("tag_id must not be empty".to_owned()));
         }
         if let Some(until) = self.occurred_until
             && until < self.occurred_at
@@ -88,6 +96,7 @@ pub(crate) async fn capture_event(
         raw_content: request.raw_content,
         payload: request.payload,
         entity_refs: request.entity_refs,
+        tag_id: request.tag_id,
     };
 
     persist_event(&state.db, &event, parent_id).await?;
@@ -135,13 +144,16 @@ async fn persist_event(
     let event_id_text = event.id.hyphenated().to_string();
 
     let mut transaction = pool.begin().await?;
+    if let Some(tag_id) = event.tag_id.as_deref() {
+        ensure_tag_exists(&mut transaction, tag_id).await?;
+    }
     sqlx::query(
         r#"
         INSERT INTO memory_events (
             id, occurred_at, occurred_until, ingested_at,
-            source, source_ref, title, raw_content, payload, entity_refs
+            source, source_ref, title, raw_content, payload, entity_refs, tag_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
     .bind(event.id)
@@ -154,6 +166,7 @@ async fn persist_event(
     .bind(event.raw_content.as_str())
     .bind(&event.payload)
     .bind(entity_refs_json)
+    .bind(event.tag_id.as_deref())
     .execute(&mut *transaction)
     .await?;
 
@@ -192,6 +205,19 @@ async fn persist_event(
     Ok(())
 }
 
+/// Ensures the requested tag exists, returning [`AppError::BadRequest`] otherwise.
+async fn ensure_tag_exists(conn: &mut SqliteConnection, tag_id: &str) -> Result<(), AppError> {
+    let exists: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM memory_tags WHERE id = ?)")
+        .bind(tag_id)
+        .fetch_one(conn)
+        .await?;
+    if exists == 0 {
+        return Err(AppError::BadRequest(format!("tag {tag_id} does not exist")));
+    }
+
+    Ok(())
+}
+
 /// Inserts a derived embedding row.
 async fn insert_embedding(pool: &SqlitePool, embedding: &MemoryEmbedding) -> Result<(), AppError> {
     sqlx::query("INSERT INTO memory_embeddings (memory_event_id, model, vector) VALUES (?, ?, ?)")
@@ -222,6 +248,7 @@ mod tests {
             raw_content: "content".to_owned(),
             payload: serde_json::json!({}),
             entity_refs: Vec::new(),
+            tag_id: None,
             parent_id: None,
         }
     }

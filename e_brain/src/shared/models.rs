@@ -1,6 +1,7 @@
 //! Domain models shared by the feature slices.
 
 use chrono::{DateTime, Utc};
+use serde::Serialize;
 use uuid::Uuid;
 
 /// A single event from the user's life, stored verbatim as the source of truth.
@@ -26,6 +27,21 @@ pub(crate) struct MemoryEvent {
     pub(crate) payload: serde_json::Value,
     /// References to entities this event belongs to, such as `habit:running`.
     pub(crate) entity_refs: Vec<String>,
+    /// Category of the event; `None` renders as untagged.
+    pub(crate) tag_id: Option<String>,
+}
+
+/// A user-facing category of events; its color drives graph styling.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct MemoryTag {
+    /// Preset slug such as `task`, or a generated UUID for custom tags.
+    pub(crate) id: String,
+    /// Display name, unique ignoring case.
+    pub(crate) name: String,
+    /// Hex color in `#rrggbb` form.
+    pub(crate) color: String,
+    /// Whether the tag was seeded for events synced from the scheduler.
+    pub(crate) preset: bool,
 }
 
 /// A dense vector representation of a [`MemoryEvent`], keyed by model.

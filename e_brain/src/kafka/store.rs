@@ -51,6 +51,7 @@ pub(crate) async fn upsert_event(
     let entity_refs = vec![format!("schedule:{}", message.source_ref)];
     let entity_refs_json = serde_json::to_string(&entity_refs)?;
     let fts_entity_refs = entity_refs.join(" ");
+    let preset_tag_id = preset_tag_id(payload);
 
     let mut transaction = pool.begin().await?;
     let existing: Option<(Uuid, String, String)> = sqlx::query_as(
@@ -92,8 +93,8 @@ pub(crate) async fn upsert_event(
             let id = Uuid::now_v7();
             sqlx::query(
                 "INSERT INTO memory_events (id, occurred_at, occurred_until, ingested_at, source, \
-                 source_ref, title, raw_content, payload, entity_refs) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 source_ref, title, raw_content, payload, entity_refs, tag_id) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(id)
             .bind(message.schedule.occurred_at)
@@ -105,6 +106,7 @@ pub(crate) async fn upsert_event(
             .bind(message.raw_content.as_str())
             .bind(payload)
             .bind(entity_refs_json.as_str())
+            .bind(preset_tag_id)
             .execute(&mut *transaction)
             .await?;
 
@@ -185,6 +187,20 @@ fn is_historical(schedule: &ScheduleSnapshot) -> bool {
     schedule.status == ScheduleStatus::Archived || schedule.completed_at.is_some()
 }
 
+/// Maps the scheduler's `kind` to a seeded preset tag.
+///
+/// The tag is only assigned when the event is first inserted, so a tag chosen
+/// by the user survives later scheduler updates.
+fn preset_tag_id(payload: &serde_json::Value) -> Option<&'static str> {
+    let kind = payload.get("schedule")?.get("kind")?.as_str()?;
+    match kind.to_ascii_lowercase().as_str() {
+        "task" => Some("task"),
+        "event" => Some("event"),
+        "habit" => Some("habit"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::{TimeZone, Utc};
@@ -235,6 +251,63 @@ mod tests {
             .fetch_one(pool)
             .await
             .expect("count query succeeds")
+    }
+
+    #[tokio::test]
+    async fn assigns_preset_tag_on_insert_and_keeps_user_tag_on_update() {
+        let pool = test_pool().await;
+        let event = message(ScheduleEventType::Created, ScheduleStatus::Active);
+        let payload = serde_json::json!({ "schedule": { "kind": "Task" } });
+
+        let inserted = upsert_event(&pool, &event, &payload)
+            .await
+            .expect("insert succeeds");
+        let tag: Option<String> =
+            sqlx::query_scalar("SELECT tag_id FROM memory_events WHERE id = ?")
+                .bind(inserted.event_id)
+                .fetch_one(&pool)
+                .await
+                .expect("tag query succeeds");
+        assert_eq!(tag.as_deref(), Some("task"));
+
+        sqlx::query("UPDATE memory_events SET tag_id = 'habit' WHERE id = ?")
+            .bind(inserted.event_id)
+            .execute(&pool)
+            .await
+            .expect("user tag update succeeds");
+
+        upsert_event(
+            &pool,
+            &event,
+            &serde_json::json!({ "schedule": { "kind": "Event" } }),
+        )
+        .await
+        .expect("second upsert succeeds");
+
+        let tag: Option<String> =
+            sqlx::query_scalar("SELECT tag_id FROM memory_events WHERE id = ?")
+                .bind(inserted.event_id)
+                .fetch_one(&pool)
+                .await
+                .expect("tag query succeeds");
+        assert_eq!(tag.as_deref(), Some("habit"));
+    }
+
+    #[test]
+    fn maps_kind_to_preset_tag() {
+        assert_eq!(
+            preset_tag_id(&serde_json::json!({ "schedule": { "kind": "Habit" } })),
+            Some("habit")
+        );
+        assert_eq!(
+            preset_tag_id(&serde_json::json!({ "schedule": { "kind": "task" } })),
+            Some("task")
+        );
+        assert_eq!(
+            preset_tag_id(&serde_json::json!({ "schedule": { "kind": "Note" } })),
+            None
+        );
+        assert_eq!(preset_tag_id(&serde_json::json!({})), None);
     }
 
     #[tokio::test]

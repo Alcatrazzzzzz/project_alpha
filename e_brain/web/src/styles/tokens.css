@@ -1,0 +1,134 @@
+/* Дизайн-токены e_brain.
+   Источник: life_scheduler/src/Web/src/index.css (палитра life_scheduler, раздел 11
+   docs/design-refs/DESIGN.md). Копия сделана, чтобы UI e_brain не зависел от соседнего
+   проекта. При изменении палитры в life_scheduler синхронизировать вручную. */
+
+:root {
+  color-scheme: light;
+
+  /* Поверхности */
+  --color-bg: #faf9f5;
+  --color-surface: #fbfbfb;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #f2f1ec;
+  --color-surface-control: #e8e6dc;
+  --color-surface-input: #faf9f5;
+  --color-surface-selected: #f2f1ec;
+  /* выведено: в референсах измерена только тёмная выбранная строка #3c3c3b */
+
+  /* Текст */
+  --color-text: #141413;
+  --color-text-secondary: #5e5d59;
+  --color-text-tertiary: #30302e;
+  --color-text-muted: #9c9c99;
+
+  /* Инверсия */
+  --color-inverse-bg: #141413;
+  --color-inverse-text: #faf9f5;
+
+  /* Линии */
+  --color-border: #e8e6dc;
+  --color-border-neutral: #ebebeb;
+  --border-width: 1px;
+
+  /* Акцент и статусы */
+  --color-accent: #d97757;
+  --color-danger: #a8452c;
+  --color-code-bg: #eef2f8;
+
+  /* Всплывающие слои */
+  --color-shadow: #131312;
+  --color-backdrop: color-mix(in srgb, #141413 45%, transparent);
+
+  /* Радиусы */
+  --radius-control-sm: 6px;
+  --radius-control: 8px;
+  --radius-panel: 10px;
+  --radius-tile: 12px;
+
+  /* Сетка */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-15: 60px;
+
+  /* Высоты контролов */
+  --control-height: 40px;
+  --control-height-sm: 36px;
+  --control-height-xs: 32px;
+
+  /* Обвязка страницы приложения */
+  --header-height: 84px;
+  --content-max: 1280px;
+  --z-fab: 10;
+
+  /* Типографика */
+  --font-hero-size: 72px;
+  --font-display-size: 64px;
+  --font-page-title-size: 44px;
+  --font-body-size: 16px;
+  --font-body-lg-size: 20px;
+  --font-body-line: 24px;
+  --font-nav-size: 16px;
+  --font-field-size: 15px;
+  --font-meta-size: 13px;
+  --font-ui-size: 13px;
+  --font-group-label-size: 11px;
+  --font-weight-body: 400;
+  --font-weight-control: 500;
+  --font-weight-display: 600;
+
+  /* Движение */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 240ms;
+  --duration-hover: 240ms;
+  --duration-minute: 60s;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --opacity-ghost: 0.15;
+
+  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  font: var(--font-body-size) / 1.5 var(--sans);
+  color: var(--color-text);
+  background: var(--color-bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Тему выставляет ThemeToggle / инлайн-скрипт в index.html */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #141413;
+  --color-surface: #1a1918;
+  --color-surface-raised: #262624;
+  --color-surface-sunken: #0b0b0b;
+  --color-surface-control: #30302e;
+  --color-surface-input: #1f1f1e;
+  --color-surface-selected: #3c3c3b;
+
+  --color-text: #faf9f5;
+  --color-text-secondary: #87867f;
+  --color-text-tertiary: #b8b6ae;
+  --color-text-muted: #75746f;
+
+  --color-inverse-bg: #faf9f5;
+  --color-inverse-text: #141413;
+
+  --color-border: #3d3d3a;
+  --color-border-neutral: #313130;
+
+  --color-accent: #d97757;
+  --color-danger: #e08a72;
+  --color-code-bg: #141f2d;
+
+  --header-height: 80px;
+}

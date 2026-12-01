@@ -180,6 +180,8 @@ npm run e2e
 Локальный сервис памяти для LifeScheduler: хранит `MemoryEvent` (сырые события жизни),
 считает embeddings локально и отдаёт hybrid-поиск. Отдельный процесс, не часть
 .NET API: .NET публикует изменения в Kafka, прямого доступа к `memory.db` нет.
+Визуализация памяти (React-граф на весь экран) запланирована отдельным фронтендом
+`web/`; решение — [ADR 008](e_brain/docs/decisions/008-web-ui-graph-timeline.md).
 
 ### Стек
 
@@ -204,9 +206,14 @@ npm run e2e
 |---|---|---|
 | `GET` | `/health` | статус сервиса, БД и `kafka: connected | error` |
 | `GET` | `/search?q&limit` | hybrid-поиск: FTS5 + cosine по embeddings |
+| `GET` | `/tags` | теги с числом событий |
+| `POST` | `/tags` | создать кастомный тег с цветом |
 | `POST` | `/events` | сохранить событие вручную и посчитать embedding |
+| `GET` | `/events/{id}` | полная карточка события для панели деталей |
+| `PATCH` | `/events/{id}/tag` | сменить или снять тег события |
 | `POST` | `/events/{id}/children` | связать существующие события как дочерние |
 | `GET` | `/events/{id}/graph?depth` | узлы и рёбра вокруг события для графа |
+| `GET` | `/graph?from&to&limit` | весь граф памяти: узлы, рёбра, диапазон времени |
 
 Изменения Schedule приходят consumer'ом из `schedule.events`: upsert по
 `source + source_ref`, удаление не применяется к историческим записям. После
@@ -215,6 +222,13 @@ npm run e2e
 без циклов): ребро задаётся полем `parentId` при создании или эндпоинтом
 `/events/{id}/children`, а `GET /events/{id}/graph` отдаёт окружение узла для
 визуализации.
+
+У каждого события есть не больше одного тега — категории с цветом для графа и
+легенды. Пресеты `Task`, `Event` и `Habit` назначаются событиям из Kafka по
+`payload.schedule.kind` при первой вставке и не перезаписываются при обновлениях;
+пользователь может выбрать тег вручную, создать кастомный (`POST /tags`) и сменить
+его у существующего события. `GET /graph` отдаёт весь граф с `range` по базе для
+таймлайна, а полная карточка события грузится по требованию.
 
 ### Запуск
 
@@ -256,6 +270,9 @@ cargo fmt --check
 | [005](e_brain/docs/decisions/005-hybrid-memory-search.md) | Гибридный поиск по памяти |
 | [006](e_brain/docs/decisions/006-schedule-sync-acknowledgements.md) | Подтверждение сохранения Schedule в Kafka |
 | [007](e_brain/docs/decisions/007-memory-event-graph-links.md) | Связи child-parent между событиями памяти |
+| [008](e_brain/docs/decisions/008-web-ui-graph-timeline.md) | Web-UI e_brain: граф-таймлайн |
+| [009](e_brain/docs/decisions/009-memory-event-tags.md) | Теги событий как категории памяти |
+| [010](e_brain/docs/decisions/010-whole-memory-graph-api.md) | Чтение всего графа памяти |
 
 ## Документация
 

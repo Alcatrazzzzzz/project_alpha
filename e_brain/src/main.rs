@@ -10,11 +10,14 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use axum::Router;
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
-use crate::features::{capture_event, event_graph, health, link_events, search_memory};
+use crate::features::{
+    capture_event, event_detail, event_graph, graph, health, link_events, search_memory,
+    set_event_tag, tags,
+};
 use crate::kafka::consumer::run_consumer;
 use crate::kafka::producer::build_producer;
 use crate::shared::embedding::Embedder;
@@ -26,9 +29,13 @@ fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health::health))
         .route("/search", get(search_memory::search_memory))
+        .route("/tags", get(tags::list_tags).post(tags::create_tag))
+        .route("/graph", get(graph::graph))
         .route("/events", post(capture_event::capture_event))
+        .route("/events/{id}", get(event_detail::event_detail))
         .route("/events/{id}/children", post(link_events::link_children))
         .route("/events/{id}/graph", get(event_graph::event_graph))
+        .route("/events/{id}/tag", patch(set_event_tag::set_event_tag))
         .with_state(state)
 }
 

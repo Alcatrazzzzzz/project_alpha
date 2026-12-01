@@ -16,6 +16,15 @@
 Прямой запуск без скрипта: `cargo run` из папки `e_brain/`.
 Запустить оба проекта сразу можно корневым `../scripts/dev.ps1`.
 
+Для наполнения графа демо-данными при работающем сервисе:
+
+```powershell
+./scripts/seed-dev.ps1
+```
+
+Скрипт создаёт кастомный тег, 16 событий за 2019–2026 годы и связи parent-child.
+Повторный запуск добавляет ещё одну копию событий.
+
 ## Kafka
 
 e_brain читает изменения Schedule из топика `schedule.events`, а после успешного
@@ -64,6 +73,31 @@ all-or-nothing, циклы запрещены). Окружение событи�
 (по умолчанию 2, максимум 5). Решение —
 [ADR 007](docs/decisions/007-memory-event-graph-links.md).
 
+Весь граф для визуализации отдаёт `GET /graph?from=&to=&limit=`:
+узлы с тегами, рёбра только внутри выборки, `range` по всей базе и флаг `truncated`
+(лимит по умолчанию 5000, максимум 10000). Полная карточка события с `raw_content`
+и `payload` — `GET /events/{id}`. Решение —
+[ADR 010](docs/decisions/010-whole-memory-graph-api.md).
+
+## Теги
+
+У каждого события есть не больше одной категории — тега. Пресеты `Task`, `Event` и
+`Habit` засеяны миграцией и назначаются событиям из `schedule.events` по
+`payload.schedule.kind` только при первой вставке: ручной выбор тега переживает
+следующий sync. Кастомные теги создаются через `POST /tags` (имя уникально без учёта
+регистра, цвет — `#rrggbb`), список с числом событий отдаёт `GET /tags`, сменить или
+снять тег — `PATCH /events/{id}/tag`. Цвет тега используется для узлов графа и
+легенды. Решение — [ADR 009](docs/decisions/009-memory-event-tags.md).
+
+## Визуализация
+
+UI памяти ещё не реализован. Принятое решение — отдельный фронтенд `web/`
+(React + 3d-force-graph), который в dev проксируется Vite, а в production раздаётся
+Axum. Дизайн-токены уже скопированы в `web/src/styles/tokens.css` из палитры
+life_scheduler. Планируемые экраны: граф на весь экран, таймлайн-скраббер, панели
+фильтров и деталей. См. [ADR 008](docs/decisions/008-web-ui-graph-timeline.md).
+
+
 ## Документация
 
 - [ADR 001 — Отдельный Rust-сервис памяти](docs/decisions/001-separate-rust-memory-service.md)
@@ -73,3 +107,6 @@ all-or-nothing, циклы запрещены). Окружение событи�
 - [ADR 005 — Гибридный поиск по памяти](docs/decisions/005-hybrid-memory-search.md)
 - [ADR 006 — Подтверждение сохранения Schedule в Kafka](docs/decisions/006-schedule-sync-acknowledgements.md)
 - [ADR 007 — Связи child-parent между событиями памяти](docs/decisions/007-memory-event-graph-links.md)
+- [ADR 008 — Web-UI e_brain: граф-таймлайн](docs/decisions/008-web-ui-graph-timeline.md)
+- [ADR 009 — Теги событий как категории памяти](docs/decisions/009-memory-event-tags.md)
+- [ADR 010 — Чтение всего графа памяти](docs/decisions/010-whole-memory-graph-api.md)
