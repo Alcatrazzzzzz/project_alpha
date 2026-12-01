@@ -4,6 +4,12 @@ import type { GraphResponse } from '../api/graph'
 /** Color for events without a tag; matches `--color-text-muted`. */
 export const UNTAGGED_COLOR = '#9c9c99'
 
+/**
+ * World units between the oldest and the newest event on the timeline axis.
+ * The whole history is laid out along z so scrolling can travel through it.
+ */
+export const TIMELINE_DEPTH = 1800
+
 /** A memory event prepared for the force simulation. */
 export interface GraphNodeObject {
   id: string
@@ -16,6 +22,7 @@ export interface GraphNodeObject {
   x: number
   y: number
   z: number
+  fz: number
 }
 
 /** A child-parent link prepared for the force simulation. */
@@ -24,6 +31,8 @@ export interface GraphLinkObject {
   target: string
   sourceId: string
   targetId: string
+  /** Random arc per edge, so the network reads like scattered constellations. */
+  curvature: number
 }
 
 /** Node type accepted by `3d-force-graph`. */
@@ -36,6 +45,8 @@ export type SimLink = GraphLinkObject & LinkObject<SimNode>
 export interface BuiltGraph {
   nodes: SimNode[]
   links: SimLink[]
+  timeMin: number
+  timeMax: number
 }
 
 /**
@@ -69,9 +80,10 @@ export function buildGraph(response: GraphResponse): BuiltGraph {
   const nodes: SimNode[] = response.nodes.map((node, index) => {
     const time = Date.parse(node.occurred_at)
     const ratio = Number.isFinite(time) ? (time - minTime) / span : 0
-    const angle = ratio * Math.PI * 2 * 2 + index * 0.02
+    const angle = ((hash(node.id) % 3600) / 3600) * Math.PI * 2 + index * 0.02
     const radius = 90 + (hash(node.tag?.id ?? 'untagged') % 7) * 18
     const nodeDegree = degree.get(node.id) ?? 0
+    const z = ratio === 0 ? 0 : -ratio * TIMELINE_DEPTH
 
     return {
       id: node.id,
@@ -83,7 +95,9 @@ export function buildGraph(response: GraphResponse): BuiltGraph {
       degree: nodeDegree,
       x: Math.cos(angle) * radius,
       y: Math.sin(angle) * radius,
-      z: 0,
+      z,
+      // Pin time to the depth axis so the force layout only arranges x/y.
+      fz: z,
     }
   })
 
@@ -95,9 +109,16 @@ export function buildGraph(response: GraphResponse): BuiltGraph {
       target: edge.child_id,
       sourceId: edge.parent_id,
       targetId: edge.child_id,
+      curvature: curvatureOf(edge.parent_id, edge.child_id),
     }))
 
-  return { nodes, links }
+  return { nodes, links, timeMin: minTime, timeMax: maxTime }
+}
+
+function curvatureOf(parentId: string, childId: string): number {
+  const value = hash(`${parentId}->${childId}`) % 1001
+
+  return (value / 1000 - 0.5) * 0.7
 }
 
 function hash(value: string): number {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GraphResponse } from '../api/graph'
-import { buildGraph, UNTAGGED_COLOR } from './buildGraph'
+import { buildGraph, TIMELINE_DEPTH, UNTAGGED_COLOR } from './buildGraph'
 
 function response(overrides: Partial<GraphResponse> = {}): GraphResponse {
   return {
@@ -81,6 +81,30 @@ describe('buildGraph', () => {
     const firstRadius = Math.hypot(first.nodes[0].x, first.nodes[0].y)
     const secondRadius = Math.hypot(first.nodes[1].x, first.nodes[1].y)
     expect(Math.abs(firstRadius - secondRadius)).toBeLessThan(1e-9)
+  })
+
+  it('lays events along the timeline axis by occurred_at', () => {
+    const graph = buildGraph(response())
+    const start = Date.parse('2020-01-01T00:00:00Z')
+    const middle = Date.parse('2021-01-01T00:00:00Z')
+    const end = Date.parse('2022-01-01T00:00:00Z')
+    const middleDepth = ((middle - start) / (end - start)) * TIMELINE_DEPTH
+
+    expect(graph.nodes[0].z).toBe(0)
+    expect(graph.nodes[1].z).toBeCloseTo(-middleDepth)
+    expect(graph.nodes[2].z).toBeCloseTo(-TIMELINE_DEPTH)
+    expect(graph.nodes.every((node) => node.fz === node.z)).toBe(true)
+    expect(graph.timeMin).toBe(start)
+    expect(graph.timeMax).toBe(end)
+  })
+
+  it('gives every link a gentle random curvature', () => {
+    const graph = buildGraph(response())
+
+    expect(graph.links).toHaveLength(2)
+    for (const link of graph.links) {
+      expect(Math.abs(link.curvature)).toBeLessThanOrEqual(0.35)
+    }
   })
 
   it('handles an empty graph', () => {

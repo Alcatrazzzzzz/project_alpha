@@ -7,7 +7,6 @@ import { dimmedIds, filterGraph, timeDomain, yearAt } from '../graph/timeline'
 import { CreateEventDialog } from './CreateEventDialog'
 import { DetailsPanel } from './DetailsPanel'
 import { FilterPanel } from './FilterPanel'
-import { TimelineScrubber } from './TimelineScrubber'
 
 const GraphCanvas = lazy(async () => {
   const module = await import('../graph/GraphCanvas')
@@ -30,6 +29,8 @@ export function GraphStage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [hiddenTags, setHiddenTags] = useState<ReadonlySet<string>>(() => new Set())
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [viewTime, setViewTime] = useState<number | null>(null)
+  const [traveled, setTraveled] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [createParent, setCreateParent] = useState<string | null>(null)
   const graphControls = useRef<GraphControls | null>(null)
@@ -134,7 +135,7 @@ export function GraphStage() {
       <main className="graph-stage">
         {domain && (
           <div className="graph-stage__watermark" aria-hidden="true">
-            {yearAt(from)}
+            {yearAt(viewTime ?? from)}
           </div>
         )}
         {visible && visible.nodes.length > 0 ? (
@@ -150,6 +151,8 @@ export function GraphStage() {
               dimmedIds={dimmed}
               controlsRef={graphControls}
               onSelect={setSelectedId}
+              onTimelinePosition={setViewTime}
+              onTraveled={() => setTraveled(true)}
             />
           </Suspense>
         ) : (
@@ -160,6 +163,12 @@ export function GraphStage() {
                 Widen the timeline selection or turn off Isolate.
               </p>
             </div>
+          </div>
+        )}
+
+        {!traveled && visible && visible.nodes.length > 0 && (
+          <div className="graph-stage__scroll-hint" aria-hidden="true">
+            Scroll to explore
           </div>
         )}
 
@@ -226,6 +235,21 @@ export function GraphStage() {
             onToggle={toggleTag}
             onShowAll={() => setHiddenTags(new Set())}
             onClose={() => setFiltersOpen(false)}
+            time={
+              domain
+                ? {
+                    min: domain.min,
+                    max: domain.max,
+                    from,
+                    to,
+                    isolate,
+                    onChange: (nextFrom, nextTo) =>
+                      setSelection({ domainKey, from: nextFrom, to: nextTo }),
+                    onReset: () => setSelection(null),
+                    onIsolateChange: setIsolate,
+                  }
+                : null
+            }
           />
         )}
 
@@ -244,20 +268,6 @@ export function GraphStage() {
           <p className="graph-stage__notice">Showing the first {data.nodes.length} events.</p>
         )}
       </main>
-      {domain && domain.max > domain.min && (
-        <TimelineScrubber
-          min={domain.min}
-          max={domain.max}
-          from={from}
-          to={to}
-          isolate={isolate}
-          onChange={(nextFrom, nextTo) =>
-            setSelection({ domainKey, from: nextFrom, to: nextTo })
-          }
-          onReset={() => setSelection(null)}
-          onIsolateChange={setIsolate}
-        />
-      )}
 
       {createOpen && (
         <CreateEventDialog

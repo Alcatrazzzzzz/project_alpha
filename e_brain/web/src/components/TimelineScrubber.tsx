@@ -8,6 +8,8 @@ interface TimelineScrubberProps {
   from: number
   to: number
   isolate: boolean
+  /** `panel` renders a compact version embedded in the filter sidebar. */
+  variant?: 'footer' | 'panel'
   onChange: (from: number, to: number) => void
   onReset: () => void
   onIsolateChange: (isolate: boolean) => void
@@ -28,6 +30,7 @@ export function TimelineScrubber({
   from,
   to,
   isolate,
+  variant = 'footer',
   onChange,
   onReset,
   onIsolateChange,
@@ -36,7 +39,7 @@ export function TimelineScrubber({
   const dragRef = useRef<DragState | null>(null)
   const span = Math.max(max - min, 1)
   const minGap = Math.max(span * 0.01, 1)
-  const ticks = yearTicks(min, max)
+  const ticks = yearTicks(min, max, variant === 'panel' ? 6 : 10)
 
   const ratioOf = (time: number) => Math.min(Math.max((time - min) / span, 0), 1)
 
@@ -163,7 +166,7 @@ export function TimelineScrubber({
   }
 
   return (
-    <footer className="timeline">
+    <div className={variant === 'panel' ? 'timeline timeline--panel' : 'timeline'}>
       <div className="timeline__header">
         <span className="timeline__range">{formatRange(from, to)}</span>
         <button
@@ -233,6 +236,6 @@ export function TimelineScrubber({
           </span>
         ))}
       </div>
-    </footer>
+    </div>
   )
 }

@@ -1,5 +1,17 @@
 import { X } from 'lucide-react'
 import type { TagSummary } from '../api/tags'
+import { TimelineScrubber } from './TimelineScrubber'
+
+interface TimelineControls {
+  min: number
+  max: number
+  from: number
+  to: number
+  isolate: boolean
+  onChange: (from: number, to: number) => void
+  onReset: () => void
+  onIsolateChange: (isolate: boolean) => void
+}
 
 interface FilterPanelProps {
   tags: TagSummary[]
@@ -8,11 +20,12 @@ interface FilterPanelProps {
   onToggle: (key: string) => void
   onShowAll: () => void
   onClose: () => void
+  time: TimelineControls | null
 }
 
 /**
- * Legend and tag filter: unchecked tags fade out in the graph, so the layout
- * stays stable while categories are compared.
+ * Sidebar with the time range and tag legend. Hidden tags fade out in the
+ * graph, so the layout stays stable while categories are compared.
  */
 export function FilterPanel({
   tags,
@@ -21,6 +34,7 @@ export function FilterPanel({
   onToggle,
   onShowAll,
   onClose,
+  time,
 }: FilterPanelProps) {
   return (
     <aside className="panel filter-panel" id="tag-filters" aria-label="Filters">
@@ -30,40 +44,49 @@ export function FilterPanel({
           <X size={14} />
         </button>
       </div>
-      <p className="filter-panel__hint">Hidden tags fade out in the graph.</p>
-      <ul className="filter-panel__list">
-        {tags.map((tag) => (
-          <li key={tag.id}>
-            <label className="filter-row">
-              <input
-                type="checkbox"
-                checked={!hidden.has(tag.id)}
-                onChange={() => onToggle(tag.id)}
-              />
-              <span className="filter-row__dot" style={{ background: tag.color }} />
-              <span className="filter-row__name">{tag.name}</span>
-              <span className="filter-row__count">{tag.event_count}</span>
-            </label>
-          </li>
-        ))}
-        {untaggedCount > 0 && (
-          <li>
-            <label className="filter-row">
-              <input
-                type="checkbox"
-                checked={!hidden.has('untagged')}
-                onChange={() => onToggle('untagged')}
-              />
-              <span className="filter-row__dot filter-row__dot--untagged" />
-              <span className="filter-row__name">Untagged</span>
-              <span className="filter-row__count">{untaggedCount}</span>
-            </label>
-          </li>
-        )}
-      </ul>
-      <button type="button" className="filter-panel__reset" onClick={onShowAll}>
-        Show all
-      </button>
+      {time && (
+        <section className="filter-panel__section">
+          <h3 className="filter-panel__section-title">Time range</h3>
+          <TimelineScrubber variant="panel" {...time} />
+        </section>
+      )}
+      <section className="filter-panel__section filter-panel__section--tags">
+        <h3 className="filter-panel__section-title">Tags</h3>
+        <p className="filter-panel__hint">Hidden tags fade out in the graph.</p>
+        <ul className="filter-panel__list">
+          {tags.map((tag) => (
+            <li key={tag.id}>
+              <label className="filter-row">
+                <input
+                  type="checkbox"
+                  checked={!hidden.has(tag.id)}
+                  onChange={() => onToggle(tag.id)}
+                />
+                <span className="filter-row__dot" style={{ background: tag.color }} />
+                <span className="filter-row__name">{tag.name}</span>
+                <span className="filter-row__count">{tag.event_count}</span>
+              </label>
+            </li>
+          ))}
+          {untaggedCount > 0 && (
+            <li>
+              <label className="filter-row">
+                <input
+                  type="checkbox"
+                  checked={!hidden.has('untagged')}
+                  onChange={() => onToggle('untagged')}
+                />
+                <span className="filter-row__dot filter-row__dot--untagged" />
+                <span className="filter-row__name">Untagged</span>
+                <span className="filter-row__count">{untaggedCount}</span>
+              </label>
+            </li>
+          )}
+        </ul>
+        <button type="button" className="filter-panel__reset" onClick={onShowAll}>
+          Show all
+        </button>
+      </section>
     </aside>
   )
 }
