@@ -125,6 +125,94 @@ function Wait-ForPort([int] $Port, [int] $TimeoutSeconds, $Process = $null) {
   return $false
 }
 
+# Браузер запускаем отдельным процессом со своим профилем во временной папке: только так
+# окно можно закрыть по Ctrl+C, не затронув сессии и вкладки основного браузера.
+function Find-Browser {
+  $candidates = @(
+    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+    "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
+    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+  )
+
+  foreach ($candidate in $candidates) {
+    if (Test-Path $candidate) { return $candidate }
+  }
+
+  return $null
+}
+
+# UI e_brain открываем на основном (первом) мониторе, чтобы он не перекрывал
+# окно life_scheduler, которое скрипт life_scheduler уводит на второй монитор.
+function Get-TargetScreen {
+  Add-Type -AssemblyName System.Windows.Forms
+  return [System.Windows.Forms.Screen]::PrimaryScreen
+}
+
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class NativeWindow {
+  public delegate bool EnumProc(IntPtr window, IntPtr state);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc callback, IntPtr state);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT rect);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+}
+"@
+
+# Окно браузера ищем среди видимых окон его процессов: наше - самое крупное из них.
+function Get-LargestWindow([int[]] $ProcessIds) {
+  $candidates = [System.Collections.Generic.List[IntPtr]]::new()
+
+  $callback = [NativeWindow+EnumProc] {
+    param($window, $state)
+    if (-not [NativeWindow]::IsWindowVisible($window)) { return $true }
+
+    $windowProcessId = 0
+    [void] [NativeWindow]::GetWindowThreadProcessId($window, [ref] $windowProcessId)
+    if ($ProcessIds -notcontains [int] $windowProcessId) { return $true }
+
+    $candidates.Add($window)
+    return $true
+  }
+
+  [void] [NativeWindow]::EnumWindows($callback, [IntPtr]::Zero)
+
+  $largest = [IntPtr]::Zero
+  $largestArea = 0
+  foreach ($candidate in $candidates) {
+    $rect = New-Object NativeWindow+RECT
+    [void] [NativeWindow]::GetWindowRect($candidate, [ref] $rect)
+    $area = ($rect.Right - $rect.Left) * ($rect.Bottom - $rect.Top)
+
+    if ($area -gt $largestArea) {
+      $largestArea = $area
+      $largest = $candidate
+    }
+  }
+
+  return $largest
+}
+
+# Chrome не умеет одновременно вставать на заданный монитор и максимизироваться, поэтому
+# монитор задаём позицией окна, а разворачиваем его сами.
+function Expand-BrowserWindow([int[]] $ProcessIds) {
+  # Окно появляется не сразу после Start-Process, поэтому ждём его до 15 секунд.
+  $deadline = (Get-Date).AddSeconds(15)
+  while ((Get-Date) -lt $deadline) {
+    $window = Get-LargestWindow $ProcessIds
+    if ($window -ne [IntPtr]::Zero) {
+      [void] [NativeWindow]::ShowWindow($window, 3)
+      return
+    }
+    Start-Sleep -Milliseconds 300
+  }
+}
+
 # Запускает `npm run dev` через cmd.exe: npm — это .cmd-обёртка, и Start-Process
 # с -NoNewWindow не запускает её напрямую. Дерево cmd → npm → node чистится
 # общим Get-ProcessTree.
@@ -160,6 +248,8 @@ if ($webEnabled -and -not (Test-Path -LiteralPath (Join-Path $webRoot 'node_modu
 
 $service = Start-Process $cargo -ArgumentList 'run' -WorkingDirectory $root -NoNewWindow -PassThru
 $web = $null
+$browser = $null
+$browserProfile = Join-Path $env:TEMP 'e-brain-dev-browser'
 
 try {
   if (-not (Wait-ForPort $port 900 $service)) {
@@ -177,7 +267,24 @@ try {
     $web = Start-WebDev $npm $webRoot
     if (Wait-ForPort $webPort 120 $web) {
       Write-Host "UI готов: http://localhost:$webPort" -ForegroundColor Green
-      if (-not $NoBrowser) { Start-Process "http://localhost:$webPort" }
+      if ($NoBrowser) {
+        Write-Host 'Браузер не запускается (-NoBrowser). Откройте http://localhost:5174 вручную.' -ForegroundColor Cyan
+      } else {
+        $browserPath = Find-Browser
+        if ($browserPath) {
+          $screen = Get-TargetScreen
+          $position = '{0},{1}' -f ($screen.WorkingArea.Left + 40), ($screen.WorkingArea.Top + 40)
+
+          $browser = Start-Process $browserPath `
+            -ArgumentList "--app=http://localhost:$webPort", ('--user-data-dir="{0}"' -f $browserProfile), '--no-first-run', '--no-default-browser-check', "--window-position=$position" `
+            -PassThru
+
+          Expand-BrowserWindow (Get-ProcessTree @($browser.Id))
+        } else {
+          # Браузер по умолчанию не даёт handle для закрытия - окно останется открытым.
+          Start-Process "http://localhost:$webPort"
+        }
+      }
     } else {
       Write-Host 'UI не ответил за 120 с. Смотрите вывод Vite выше.' -ForegroundColor Yellow
     }
@@ -187,7 +294,12 @@ try {
 } finally {
   $rootIds = @($service.Id)
   if ($null -ne $web) { $rootIds += $web.Id }
+  if ($null -ne $browser) { $rootIds += $browser.Id }
   foreach ($procId in Get-ProcessTree $rootIds) {
     Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+  }
+
+  if ($null -ne $browser) {
+    Remove-Item $browserProfile -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
