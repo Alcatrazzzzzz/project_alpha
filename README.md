@@ -205,11 +205,16 @@ npm run e2e
 | `GET` | `/health` | статус сервиса, БД и `kafka: connected | error` |
 | `GET` | `/search?q&limit` | hybrid-поиск: FTS5 + cosine по embeddings |
 | `POST` | `/events` | сохранить событие вручную и посчитать embedding |
+| `POST` | `/events/{id}/children` | связать существующие события как дочерние |
+| `GET` | `/events/{id}/graph?depth` | узлы и рёбра вокруг события для графа |
 
 Изменения Schedule приходят consumer'ом из `schedule.events`: upsert по
 `source + source_ref`, удаление не применяется к историческим записям. После
 сохранения событие подтверждается в `schedule.sync`, и запись в планировщике
-получает отметку синхронизации.
+получает отметку синхронизации. События связываются отношением child-parent (DAG,
+без циклов): ребро задаётся полем `parentId` при создании или эндпоинтом
+`/events/{id}/children`, а `GET /events/{id}/graph` отдаёт окружение узла для
+визуализации.
 
 ### Запуск
 
@@ -250,6 +255,7 @@ cargo fmt --check
 | [004](e_brain/docs/decisions/004-kafka-schedule-events.md) | Приём событий Schedule из Kafka |
 | [005](e_brain/docs/decisions/005-hybrid-memory-search.md) | Гибридный поиск по памяти |
 | [006](e_brain/docs/decisions/006-schedule-sync-acknowledgements.md) | Подтверждение сохранения Schedule в Kafka |
+| [007](e_brain/docs/decisions/007-memory-event-graph-links.md) | Связи child-parent между событиями памяти |
 
 ## Документация
 

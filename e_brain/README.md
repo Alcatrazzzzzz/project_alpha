@@ -54,6 +54,16 @@ Consumer делает upsert по `source + source_ref`, поэтому повт
 запрос деградирует до лексического поиска. Решение —
 [ADR 005](docs/decisions/005-hybrid-memory-search.md).
 
+## Граф событий
+
+События связываются отношением child-parent (DAG) в таблице `memory_event_edges`.
+Ребро создаётся полем `parentId` в `POST /events` или эндпоинтом
+`POST /events/{id}/children` с телом `{ "child_ids": [...] }` (идемпотентно,
+all-or-nothing, циклы запрещены). Окружение события отдаёт
+`GET /events/{id}/graph?depth=<n>`: узлы и рёбра вверх и вниз до `depth` шагов
+(по умолчанию 2, максимум 5). Решение —
+[ADR 007](docs/decisions/007-memory-event-graph-links.md).
+
 ## Документация
 
 - [ADR 001 — Отдельный Rust-сервис памяти](docs/decisions/001-separate-rust-memory-service.md)
@@ -62,3 +72,4 @@ Consumer делает upsert по `source + source_ref`, поэтому повт
 - [ADR 004 — Приём событий Schedule из Kafka](docs/decisions/004-kafka-schedule-events.md)
 - [ADR 005 — Гибридный поиск по памяти](docs/decisions/005-hybrid-memory-search.md)
 - [ADR 006 — Подтверждение сохранения Schedule в Kafka](docs/decisions/006-schedule-sync-acknowledgements.md)
+- [ADR 007 — Связи child-parent между событиями памяти](docs/decisions/007-memory-event-graph-links.md)

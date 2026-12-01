@@ -32,6 +32,9 @@ pub(crate) struct CreateEventRequest {
     /// References to entities this event belongs to.
     #[serde(default)]
     pub(crate) entity_refs: Vec<String>,
+    /// Existing event to attach this one under, if any.
+    #[serde(default)]
+    pub(crate) parent_id: Option<Uuid>,
 }
 
 /// Response body returned after a memory event is stored.
@@ -73,6 +76,7 @@ pub(crate) async fn capture_event(
 ) -> Result<(StatusCode, Json<CreateEventResponse>), AppError> {
     request.validate()?;
 
+    let parent_id = request.parent_id;
     let event = MemoryEvent {
         id: Uuid::now_v7(),
         occurred_at: request.occurred_at,
@@ -86,7 +90,7 @@ pub(crate) async fn capture_event(
         entity_refs: request.entity_refs,
     };
 
-    persist_event(&state.db, &event).await?;
+    persist_event(&state.db, &event, parent_id).await?;
     tracing::info!(event_id = %event.id, "memory event stored");
 
     let passage = format!("{}\n\n{}", event.title, event.raw_content);
@@ -120,8 +124,12 @@ pub(crate) async fn capture_event(
     ))
 }
 
-/// Inserts the event and its FTS row in one transaction.
-async fn persist_event(pool: &SqlitePool, event: &MemoryEvent) -> Result<(), AppError> {
+/// Inserts the event, its parent edge, and its FTS row in one transaction.
+async fn persist_event(
+    pool: &SqlitePool,
+    event: &MemoryEvent,
+    parent_id: Option<Uuid>,
+) -> Result<(), AppError> {
     let entity_refs_json = serde_json::to_string(&event.entity_refs)?;
     let fts_entity_refs = event.entity_refs.join(" ");
     let event_id_text = event.id.hyphenated().to_string();
@@ -162,6 +170,24 @@ async fn persist_event(pool: &SqlitePool, event: &MemoryEvent) -> Result<(), App
     .execute(&mut *transaction)
     .await?;
 
+    if let Some(parent_id) = parent_id {
+        let parent_exists: i64 =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM memory_events WHERE id = ?)")
+                .bind(parent_id)
+                .fetch_one(&mut *transaction)
+                .await?;
+        if parent_exists == 0 {
+            return Err(AppError::BadRequest(format!(
+                "parent event {parent_id} does not exist"
+            )));
+        }
+        sqlx::query("INSERT INTO memory_event_edges (parent_id, child_id) VALUES (?, ?)")
+            .bind(parent_id)
+            .bind(event.id)
+            .execute(&mut *transaction)
+            .await?;
+    }
+
     transaction.commit().await?;
     Ok(())
 }
@@ -196,6 +222,7 @@ mod tests {
             raw_content: "content".to_owned(),
             payload: serde_json::json!({}),
             entity_refs: Vec::new(),
+            parent_id: None,
         }
     }
 

@@ -13,6 +13,9 @@ pub(crate) enum AppError {
     /// The request violates a boundary invariant.
     #[error("invalid request: {0}")]
     BadRequest(String),
+    /// The requested resource does not exist.
+    #[error("not found: {0}")]
+    NotFound(String),
     /// A database call failed.
     #[error(transparent)]
     Database(#[from] sqlx::Error),
@@ -46,6 +49,7 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, message) = match &self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message.clone()),
+            Self::NotFound(message) => (StatusCode::NOT_FOUND, message.clone()),
             Self::Database(error @ (sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed)) => {
                 tracing::error!(error = %error, "database unavailable");
                 (

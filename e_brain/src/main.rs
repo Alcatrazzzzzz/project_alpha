@@ -14,7 +14,7 @@ use axum::routing::{get, post};
 use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
-use crate::features::{capture_event, health, search_memory};
+use crate::features::{capture_event, event_graph, health, link_events, search_memory};
 use crate::kafka::consumer::run_consumer;
 use crate::kafka::producer::build_producer;
 use crate::shared::embedding::Embedder;
@@ -27,6 +27,8 @@ fn build_router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .route("/search", get(search_memory::search_memory))
         .route("/events", post(capture_event::capture_event))
+        .route("/events/{id}/children", post(link_events::link_children))
+        .route("/events/{id}/graph", get(event_graph::event_graph))
         .with_state(state)
 }
 
