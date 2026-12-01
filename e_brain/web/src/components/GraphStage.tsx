@@ -1,11 +1,296 @@
+import { Focus, Minus, Plus, SlidersHorizontal } from 'lucide-react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useGraph, useTags } from '../api/queries'
+import type { GraphControls } from '../graph/GraphCanvas'
+import { dimmedIds, filterGraph, timeDomain, yearAt } from '../graph/timeline'
+import { CreateEventDialog } from './CreateEventDialog'
+import { DetailsPanel } from './DetailsPanel'
+import { FilterPanel } from './FilterPanel'
+import { TimelineScrubber } from './TimelineScrubber'
+
+const GraphCanvas = lazy(async () => {
+  const module = await import('../graph/GraphCanvas')
+
+  return { default: module.GraphCanvas }
+})
+
+interface Selection {
+  domainKey: string
+  from: number
+  to: number
+}
+
 export function GraphStage() {
+  const { data, isError, isPending, refetch } = useGraph()
+  const tags = useTags()
+  const domain = useMemo(() => (data ? timeDomain(data.range, data.nodes) : null), [data])
+  const [selection, setSelection] = useState<Selection | null>(null)
+  const [isolate, setIsolate] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [hiddenTags, setHiddenTags] = useState<ReadonlySet<string>>(() => new Set())
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createParent, setCreateParent] = useState<string | null>(null)
+  const graphControls = useRef<GraphControls | null>(null)
+
+  // The selection is tied to the current domain, so a refetched range resets it
+  // without a state-syncing effect.
+  const domainKey = domain ? `${domain.min}:${domain.max}` : ''
+  const activeSelection = selection?.domainKey === domainKey ? selection : null
+  const from = activeSelection?.from ?? domain?.min ?? 0
+  const to = activeSelection?.to ?? domain?.max ?? 0
+  const dimmed = useMemo(() => {
+    if (!data) {
+      return new Set<string>()
+    }
+    const ids = dimmedIds(data.nodes, from, to)
+    for (const node of data.nodes) {
+      if (hiddenTags.has(node.tag?.id ?? 'untagged')) {
+        ids.add(node.id)
+      }
+    }
+
+    return ids
+  }, [data, from, to, hiddenTags])
+  const visible = useMemo(
+    () => (data ? (isolate ? filterGraph(data, from, to) : data) : null),
+    [data, isolate, from, to],
+  )
+
+  const toggleTag = (key: string) => {
+    setHiddenTags((previous) => {
+      const next = new Set(previous)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+
+      return next
+    })
+  }
+
+  if (isPending) {
+    return <StageMessage title="Loading memories…" />
+  }
+
+  if (isError || !data) {
+    return (
+      <StageMessage
+        title="Memory is unavailable"
+        hint="Make sure e_brain is running on 127.0.0.1:8081."
+        action={
+          <button
+            type="button"
+            className="graph-stage__retry"
+            onClick={() => {
+              void refetch()
+            }}
+          >
+            Retry
+          </button>
+        }
+      />
+    )
+  }
+
+  if (data.nodes.length === 0) {
+    return (
+      <div className="memory-view">
+        <StageMessage
+          title="No memories to show yet"
+          hint="Events appear here once life_scheduler syncs them or you add one manually."
+          action={
+            <button
+              type="button"
+              className="stage-button stage-button--primary graph-stage__empty-action"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus size={14} />
+              New event
+            </button>
+          }
+        />
+        {createOpen && (
+          <CreateEventDialog
+            parentId={null}
+            tags={tags.data ?? []}
+            onClose={() => setCreateOpen(false)}
+            onCreated={(id) => {
+              setCreateOpen(false)
+              setSelectedId(id)
+            }}
+          />
+        )}
+      </div>
+    )
+  }
+
+  const untaggedCount = data.nodes.filter((node) => node.tag === null).length
+
+  return (
+    <div className="memory-view">
+      <main className="graph-stage">
+        {domain && (
+          <div className="graph-stage__watermark" aria-hidden="true">
+            {yearAt(from)}
+          </div>
+        )}
+        {visible && visible.nodes.length > 0 ? (
+          <Suspense
+            fallback={
+              <div className="graph-stage__state">
+                <p className="graph-stage__hint">Preparing graph…</p>
+              </div>
+            }
+          >
+            <GraphCanvas
+              data={visible}
+              dimmedIds={dimmed}
+              controlsRef={graphControls}
+              onSelect={setSelectedId}
+            />
+          </Suspense>
+        ) : (
+          <div className="graph-stage__state">
+            <div>
+              <h1 className="graph-stage__title">No events in this range</h1>
+              <p className="graph-stage__hint">
+                Widen the timeline selection or turn off Isolate.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="stage-controls stage-controls--left">
+          <button
+            type="button"
+            className="stage-button"
+            aria-expanded={filtersOpen}
+            aria-controls="tag-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <SlidersHorizontal size={14} />
+            Filters
+          </button>
+        </div>
+        <div className="stage-controls stage-controls--graph">
+          <button
+            type="button"
+            className="stage-button stage-button--icon"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={() => graphControls.current?.zoom(1.25)}
+          >
+            <Minus size={14} />
+          </button>
+          <button
+            type="button"
+            className="stage-button stage-button--icon"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={() => graphControls.current?.zoom(0.8)}
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            className="stage-button stage-button--icon"
+            aria-label="Fit graph"
+            title="Fit graph"
+            onClick={() => graphControls.current?.fit()}
+          >
+            <Focus size={14} />
+          </button>
+        </div>
+        <div className="stage-controls stage-controls--right">
+          <button
+            type="button"
+            className="stage-button stage-button--primary"
+            onClick={() => {
+              setCreateParent(null)
+              setCreateOpen(true)
+            }}
+          >
+            <Plus size={14} />
+            New event
+          </button>
+        </div>
+
+        {filtersOpen && (
+          <FilterPanel
+            tags={tags.data ?? []}
+            untaggedCount={untaggedCount}
+            hidden={hiddenTags}
+            onToggle={toggleTag}
+            onShowAll={() => setHiddenTags(new Set())}
+            onClose={() => setFiltersOpen(false)}
+          />
+        )}
+
+        {selectedId && (
+          <DetailsPanel
+            eventId={selectedId}
+            onClose={() => setSelectedId(null)}
+            onNewChild={(id) => {
+              setCreateParent(id)
+              setCreateOpen(true)
+            }}
+          />
+        )}
+
+        {data.truncated && (
+          <p className="graph-stage__notice">Showing the first {data.nodes.length} events.</p>
+        )}
+      </main>
+      {domain && domain.max > domain.min && (
+        <TimelineScrubber
+          min={domain.min}
+          max={domain.max}
+          from={from}
+          to={to}
+          isolate={isolate}
+          onChange={(nextFrom, nextTo) =>
+            setSelection({ domainKey, from: nextFrom, to: nextTo })
+          }
+          onReset={() => setSelection(null)}
+          onIsolateChange={setIsolate}
+        />
+      )}
+
+      {createOpen && (
+        <CreateEventDialog
+          parentId={createParent}
+          tags={tags.data ?? []}
+          onClose={() => {
+            setCreateOpen(false)
+            setCreateParent(null)
+          }}
+          onCreated={(id) => {
+            setCreateOpen(false)
+            setCreateParent(null)
+            setSelectedId(id)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+interface StageMessageProps {
+  title: string
+  hint?: string
+  action?: ReactNode
+}
+
+function StageMessage({ title, hint, action }: StageMessageProps) {
   return (
     <main className="graph-stage">
-      <div className="graph-stage__empty">
-        <h1 className="graph-stage__title">No memories to show yet</h1>
-        <p className="graph-stage__hint">
-          Events appear here once life_scheduler syncs them or you add one manually.
-        </p>
+      <div className="graph-stage__state">
+        <h1 className="graph-stage__title">{title}</h1>
+        {hint && <p className="graph-stage__hint">{hint}</p>}
+        {action}
       </div>
     </main>
   )

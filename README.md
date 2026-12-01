@@ -93,7 +93,7 @@ project_alpha/
 ├── e_brain/
 │   ├── src/                     # Rust: features/, shared/, kafka/
 │   ├── migrations/              # SQLx-миграции
-│   ├── web/                     # React-фронтенд (каркас UI)
+│   ├── web/                     # React-фронтенд: граф, таймлайн, панели
 │   └── docs/                    # ADR
 ├── compose.yaml                 # Kafka (KRaft) + создание топиков schedule.events и schedule.sync
 ├── scripts/                     # dev.ps1: запуск обоих проектов
@@ -183,8 +183,8 @@ npm run e2e
 Локальный сервис памяти для LifeScheduler: хранит `MemoryEvent` (сырые события жизни),
 считает embeddings локально и отдаёт hybrid-поиск. Отдельный процесс, не часть
 .NET API: .NET публикует изменения в Kafka, прямого доступа к `memory.db` нет.
-Визуализация памяти — отдельный фронтенд `web/` (React 19 + TypeScript; каркас готов,
-граф и таймлайн в разработке); решение —
+Визуализация памяти — отдельный фронтенд `web/` (React 19 + TypeScript; граф,
+таймлайн, фильтры по тегам, карточка события и создание событий); решение —
 [ADR 008](e_brain/docs/decisions/008-web-ui-graph-timeline.md).
 
 ### Стек
@@ -253,7 +253,9 @@ KAFKA_GROUP_ID=e_brain \
 cargo run
 ```
 
-Сервис поднимется на `http://127.0.0.1:8081`.
+Сервис поднимется на `http://127.0.0.1:8081`. Если предварительно выполнить
+`cd web && npm run build`, Axum раздаёт собранный UI на том же адресе (каталог
+переопределяется `WEB_DIST_DIR`); без сборки сервис работает в API-only режиме.
 
 ### Тесты и проверки
 

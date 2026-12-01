@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { fetchEventDetail } from './events'
 import { fetchHealth } from './health'
+import { fetchGraph } from './graph'
+import { fetchTags } from './tags'
 
 /** Polls `/health` so the header reflects the service state. */
 export function useHealth() {
@@ -7,6 +10,40 @@ export function useHealth() {
     queryKey: ['health'],
     queryFn: ({ signal }) => fetchHealth(signal),
     refetchInterval: 15_000,
+    retry: false,
+  })
+}
+
+/** Loads the whole memory graph for the timeline view. */
+export function useGraph() {
+  return useQuery({
+    queryKey: ['graph'],
+    queryFn: ({ signal }) => fetchGraph(signal),
+    staleTime: 30_000,
+  })
+}
+
+/** Loads the tag vocabulary and per-tag event counts. */
+export function useTags() {
+  return useQuery({
+    queryKey: ['tags'],
+    queryFn: ({ signal }) => fetchTags(signal),
+    staleTime: 30_000,
+  })
+}
+
+/** Loads the full card of the selected event. */
+export function useEventDetail(id: string | null) {
+  return useQuery({
+    queryKey: ['event', id],
+    queryFn: ({ signal }) => {
+      if (id === null) {
+        throw new Error('event id is required')
+      }
+
+      return fetchEventDetail(id, signal)
+    },
+    enabled: id !== null,
     retry: false,
   })
 }

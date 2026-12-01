@@ -6,11 +6,13 @@ mod features;
 mod kafka;
 mod shared;
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use axum::Router;
 use axum::routing::{get, patch, post};
+use tower_http::services::{ServeDir, ServeFile};
 use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
@@ -25,8 +27,11 @@ use crate::shared::error::AppError;
 use crate::shared::state::AppState;
 
 /// Builds the HTTP router with all feature slices.
-fn build_router(state: AppState) -> Router {
-    Router::new()
+///
+/// When `web_dist` is present, unmatched routes fall back to the built web UI,
+/// so `/` and client-side paths serve `index.html` while API routes keep priority.
+fn build_router(state: AppState, web_dist: Option<&Path>) -> Router {
+    let router = Router::new()
         .route("/health", get(health::health))
         .route("/search", get(search_memory::search_memory))
         .route("/tags", get(tags::list_tags).post(tags::create_tag))
@@ -36,7 +41,19 @@ fn build_router(state: AppState) -> Router {
         .route("/events/{id}/children", post(link_events::link_children))
         .route("/events/{id}/graph", get(event_graph::event_graph))
         .route("/events/{id}/tag", patch(set_event_tag::set_event_tag))
-        .with_state(state)
+        .with_state(state);
+
+    match web_dist {
+        Some(dist) => {
+            let index = ServeFile::new(dist.join("index.html"));
+            router
+                // Hashed assets are strict: a missing file must stay a 404.
+                .nest_service("/assets", ServeDir::new(dist.join("assets")))
+                // Other paths serve files, falling back to the SPA entry point.
+                .fallback_service(ServeDir::new(dist).fallback(index))
+        }
+        None => router,
+    }
 }
 
 /// Resolves when the process receives Ctrl+C.
@@ -93,7 +110,18 @@ async fn main() -> Result<(), AppError> {
         run_consumer(consumer_state, consumer_config).await;
     });
 
-    let app = build_router(state);
+    let web_dist = if config.web_dist_dir.join("index.html").is_file() {
+        tracing::info!(path = %config.web_dist_dir.display(), "serving web UI");
+        Some(config.web_dist_dir.clone())
+    } else {
+        tracing::warn!(
+            path = %config.web_dist_dir.display(),
+            "web UI bundle not found; API-only mode (build it with `npm run build`)"
+        );
+        None
+    };
+
+    let app = build_router(state, web_dist.as_deref());
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "listening");

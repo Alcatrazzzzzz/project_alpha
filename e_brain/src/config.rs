@@ -2,6 +2,7 @@
 
 use std::env;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use fastembed::EmbeddingModel;
 
@@ -14,6 +15,8 @@ const DEFAULT_DATABASE_URL: &str = "sqlite:memory.db";
 const DEFAULT_EMBEDDING_MODEL: &str = "multilingual-e5-small";
 /// Default HTTP bind address used when `BIND_ADDR` is not set.
 const DEFAULT_BIND_ADDR: &str = "127.0.0.1:8081";
+/// Default directory with the built web UI used when `WEB_DIST_DIR` is not set.
+const DEFAULT_WEB_DIST_DIR: &str = "web/dist";
 
 /// Service configuration read from the environment.
 #[derive(Debug)]
@@ -26,12 +29,15 @@ pub(crate) struct Config {
     pub(crate) embedding_model_id: &'static str,
     /// Address the HTTP server binds to.
     pub(crate) bind_addr: SocketAddr,
+    /// Directory with the built web UI; served when it contains `index.html`.
+    pub(crate) web_dist_dir: PathBuf,
     /// Kafka consumer settings.
     pub(crate) kafka: KafkaConfig,
 }
 
 impl Config {
-    /// Reads `DATABASE_URL`, `EMBEDDING_MODEL`, and `BIND_ADDR` from the environment.
+    /// Reads `DATABASE_URL`, `EMBEDDING_MODEL`, `BIND_ADDR`, and `WEB_DIST_DIR`
+    /// from the environment.
     ///
     /// # Errors
     ///
@@ -42,6 +48,8 @@ impl Config {
         let model_name =
             env::var("EMBEDDING_MODEL").unwrap_or_else(|_| DEFAULT_EMBEDDING_MODEL.to_owned());
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| DEFAULT_BIND_ADDR.to_owned());
+        let web_dist_dir =
+            env::var("WEB_DIST_DIR").unwrap_or_else(|_| DEFAULT_WEB_DIST_DIR.to_owned());
 
         let (embedding_model, embedding_model_id) = parse_model(&model_name)?;
         let bind_addr = bind_addr.parse().map_err(|_| {
@@ -55,6 +63,7 @@ impl Config {
             embedding_model,
             embedding_model_id,
             bind_addr,
+            web_dist_dir: PathBuf::from(web_dist_dir),
             kafka: KafkaConfig::from_env(),
         })
     }

@@ -1,0 +1,49 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { createEvent, setEventTag } from './events'
+import { createTag } from './tags'
+
+function useInvalidateMemory() {
+  const client = useQueryClient()
+
+  return () => {
+    void client.invalidateQueries({ queryKey: ['graph'] })
+    void client.invalidateQueries({ queryKey: ['tags'] })
+  }
+}
+
+/** Creates a manual event and refreshes the graph and tag counts. */
+export function useCreateEvent() {
+  const invalidate = useInvalidateMemory()
+
+  return useMutation({
+    mutationFn: createEvent,
+    onSuccess: invalidate,
+  })
+}
+
+/** Creates a custom tag and refreshes the tag vocabulary. */
+export function useCreateTag() {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: createTag,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['tags'] })
+    },
+  })
+}
+
+/** Changes or clears one event's tag. */
+export function useSetEventTag() {
+  const client = useQueryClient()
+  const invalidate = useInvalidateMemory()
+
+  return useMutation({
+    mutationFn: ({ id, tagId }: { id: string; tagId: string | null }) =>
+      setEventTag(id, tagId),
+    onSuccess: (_result, variables) => {
+      invalidate()
+      void client.invalidateQueries({ queryKey: ['event', variables.id] })
+    },
+  })
+}
