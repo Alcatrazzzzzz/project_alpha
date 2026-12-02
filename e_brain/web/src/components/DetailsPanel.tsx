@@ -9,15 +9,8 @@ interface DetailsPanelProps {
   onNewChild: (id: string) => void
 }
 
-/** Slide-over card for the selected event, including tag editing. */
+/** Slide-over card for the selected event, kept as the narrow-screen fallback. */
 export function DetailsPanel({ eventId, onClose, onNewChild }: DetailsPanelProps) {
-  const detail = useEventDetail(eventId)
-  const tags = useTags()
-  const setTag = useSetEventTag()
-  const event = detail.data
-  const selectedTagId =
-    setTag.isPending && setTag.variables ? (setTag.variables.tagId ?? '') : (event?.tag?.id ?? '')
-
   return (
     <aside className="panel details" aria-label="Event details">
       <div className="panel__header">
@@ -26,12 +19,45 @@ export function DetailsPanel({ eventId, onClose, onNewChild }: DetailsPanelProps
           <X size={14} />
         </button>
       </div>
+      <EventDetailsContent eventId={eventId} onNewChild={onNewChild} heading />
+    </aside>
+  )
+}
 
-      {detail.isPending && <p className="details__status">Loading…</p>}
-      {detail.isError && <p className="details__status">Could not load the event.</p>}
+interface EventDetailsContentProps {
+  eventId: string
+  onNewChild: (id: string) => void
+  /** Keeps title, date and tag in the content; the focus card moves them into its header. */
+  heading?: boolean
+}
 
-      {event && (
-        <div className="details__body">
+/** Event body shared by the focus card and the fallback side panel. */
+export function EventDetailsContent({
+  eventId,
+  onNewChild,
+  heading = false,
+}: EventDetailsContentProps) {
+  const detail = useEventDetail(eventId)
+  const tags = useTags()
+  const setTag = useSetEventTag()
+  const event = detail.data
+  const selectedTagId =
+    setTag.isPending && setTag.variables ? (setTag.variables.tagId ?? '') : (event?.tag?.id ?? '')
+
+  if (detail.isPending) {
+    return <p className="details__status">Loading…</p>
+  }
+  if (detail.isError) {
+    return <p className="details__status">Could not load the event.</p>
+  }
+  if (!event) {
+    return null
+  }
+
+  return (
+    <div className="details__body">
+      {heading ? (
+        <>
           <h3 className="details__title">{event.title}</h3>
           <p className="details__date">
             {formatEventTime(event.occurred_at)}
@@ -44,60 +70,65 @@ export function DetailsPanel({ eventId, onClose, onNewChild }: DetailsPanelProps
               {event.tag.name}
             </span>
           )}
-
-          <p className="details__content">{event.raw_content}</p>
-
-          <dl className="details__facts">
-            <div>
-              <dt>Source</dt>
-              <dd>{event.source}</dd>
-            </div>
-            {event.source_ref && (
-              <div>
-                <dt>Source ref</dt>
-                <dd>{event.source_ref}</dd>
-              </div>
-            )}
-          </dl>
-
-          {event.entity_refs.length > 0 && (
-            <ul className="details__refs">
-              {event.entity_refs.map((ref) => (
-                <li key={ref} className="details__ref">
-                  {ref}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <label className="field">
-            <span className="field__label">Tag</span>
-            <select
-              value={selectedTagId}
-              onChange={(changeEvent) => {
-                setTag.mutate({ id: event.id, tagId: changeEvent.target.value || null })
-              }}
-              disabled={setTag.isPending}
-            >
-              <option value="">Untagged</option>
-              {(tags.data ?? []).map((tag) => (
-                <option key={tag.id} value={tag.id}>
-                  {tag.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {setTag.isError && (
-            <p className="details__error" role="alert">
-              {setTag.error instanceof Error ? setTag.error.message : 'Could not change the tag.'}
-            </p>
-          )}
-
-          <button type="button" className="details__action" onClick={() => onNewChild(event.id)}>
-            New child event
-          </button>
-        </div>
+        </>
+      ) : (
+        <p className="details__date">
+          {formatEventTime(event.occurred_at)}
+          {event.occurred_until ? ` — ${formatEventTime(event.occurred_until)}` : ''}
+        </p>
       )}
-    </aside>
+
+      <p className="details__content">{event.raw_content}</p>
+
+      <dl className="details__facts">
+        <div>
+          <dt>Source</dt>
+          <dd>{event.source}</dd>
+        </div>
+        {event.source_ref && (
+          <div>
+            <dt>Source ref</dt>
+            <dd>{event.source_ref}</dd>
+          </div>
+        )}
+      </dl>
+
+      {event.entity_refs.length > 0 && (
+        <ul className="details__refs">
+          {event.entity_refs.map((ref) => (
+            <li key={ref} className="details__ref">
+              {ref}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <label className="field">
+        <span className="field__label">Tag</span>
+        <select
+          value={selectedTagId}
+          onChange={(changeEvent) => {
+            setTag.mutate({ id: event.id, tagId: changeEvent.target.value || null })
+          }}
+          disabled={setTag.isPending}
+        >
+          <option value="">Untagged</option>
+          {(tags.data ?? []).map((tag) => (
+            <option key={tag.id} value={tag.id}>
+              {tag.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {setTag.isError && (
+        <p className="details__error" role="alert">
+          {setTag.error instanceof Error ? setTag.error.message : 'Could not change the tag.'}
+        </p>
+      )}
+
+      <button type="button" className="details__action" onClick={() => onNewChild(event.id)}>
+        New child event
+      </button>
+    </div>
   )
 }

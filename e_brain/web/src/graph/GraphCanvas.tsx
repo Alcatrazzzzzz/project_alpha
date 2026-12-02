@@ -23,6 +23,7 @@ import {
   Vector3,
 } from 'three'
 import type { GraphResponse } from '../api/graph'
+import { formatEventDay } from '../lib/format'
 import {
   buildGraph,
   TIMELINE_DEPTH,
@@ -33,10 +34,16 @@ import { mixHex } from './palette'
 
 type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
 
+/** Screen-space box of a node's label at the moment it was clicked. */
+export interface FocusAnchor {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
 /** Camera distance from the current timeline plane at rest. */
 const START_OFFSET = 1000
-/** Distance kept after clicking a node, so the node fills the view. */
-const FOCUS_OFFSET = 260
 const MIN_OFFSET = 160
 const MAX_OFFSET = 6000
 const MIN_TARGET_Z = -TIMELINE_DEPTH - 50
@@ -156,10 +163,10 @@ interface NodeVisual {
 interface GraphCanvasProps {
   data: GraphResponse
   dimmedIds: ReadonlySet<string>
-  /** Currently selected event; clearing it returns the camera to the axis. */
+  /** Currently selected event; the camera freezes while it is set. */
   selectedId?: string | null
   controlsRef?: RefObject<GraphControls | null>
-  onSelect?: (id: string | null) => void
+  onSelect?: (id: string | null, anchor: FocusAnchor | null) => void
   /** Fires with the timestamp at the camera's current depth. */
   onTimelinePosition?: (time: number) => void
   /** Fires once when the user first scrolls through the timeline. */
@@ -207,10 +214,10 @@ export function GraphCanvas({
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<SimEngine | null>(null)
   const dimmedRef = useRef<ReadonlySet<string>>(new Set())
+  const selectedRef = useRef<string | null>(null)
+  const syncFreezeRef = useRef<(() => void) | null>(null)
   const timeRangeRef = useRef<{ min: number; max: number } | null>(null)
   const rigRef = useRef<CameraRig>(initialRig())
-  const focusReturnRef = useRef<{ depth: number; offset: number } | null>(null)
-  const focusedRef = useRef(false)
   const visualsRef = useRef(new Map<string, NodeVisual>())
   const linkObjectsRef = useRef(new Map<string, Line>())
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
@@ -486,12 +493,19 @@ export function GraphCanvas({
         halo.scale.setScalar(visual.haloSize * (1 + 0.55 * t))
 
         const isHovered = node.id === hoveredId
-        const targetScale = isHovered ? HOVER_SCALE : 1
+        const isSelected = node.id === selectedRef.current
+        const targetScale = isHovered || isSelected ? HOVER_SCALE : 1
         visual.hoverScale += (targetScale - visual.hoverScale) * HOVER_EASE
         group.scale.setScalar(visual.hoverScale)
 
         if (visual.label.classList.contains('is-active') !== isHovered) {
           visual.label.classList.toggle('is-active', isHovered)
+        }
+
+        // While the card is open the label is rendered by the overlay instead.
+        if (isSelected) {
+          hideLabel(visual)
+          continue
         }
 
         if (dimmed.has(node.id)) {
@@ -578,6 +592,7 @@ export function GraphCanvas({
 
     frame = requestAnimationFrame(step)
 
+    let altHeld = false
     const setFrozen = (value: boolean) => {
       if (frozen === value) {
         return
@@ -589,19 +604,28 @@ export function GraphCanvas({
       element.classList.toggle('is-frozen', value)
     }
 
+    // The camera stays frozen while a card is open, just like holding Alt.
+    const syncFreeze = () => setFrozen(altHeld || selectedRef.current !== null)
+    syncFreezeRef.current = syncFreeze
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Alt') {
         return
       }
       event.preventDefault()
-      setFrozen(true)
+      altHeld = true
+      syncFreeze()
     }
     const handleKeyUp = (event: KeyboardEvent) => {
       if (event.key === 'Alt') {
-        setFrozen(false)
+        altHeld = false
+        syncFreeze()
       }
     }
-    const handleBlur = () => setFrozen(false)
+    const handleBlur = () => {
+      altHeld = false
+      syncFreeze()
+    }
     const handleMouseMove = (event: MouseEvent) => {
       if (frozen) {
         return
@@ -626,9 +650,6 @@ export function GraphCanvas({
         return
       }
       rig.depthTarget = next
-      if (focusedRef.current && focusReturnRef.current) {
-        focusReturnRef.current.depth = next
-      }
       handlersRef.current.onTraveled?.()
     }
 
@@ -655,6 +676,47 @@ export function GraphCanvas({
       }
     }
 
+    // The clicked label is what flies into the card, so hand its box to the
+    // overlay. Touch clicks have no visible label yet; fall back to the node.
+    const anchorFor = (id: string): FocusAnchor | null => {
+      const visual = visuals.get(id)
+      if (!visual) {
+        return null
+      }
+      if (visual.label.style.opacity !== '0') {
+        const rect = visual.label.getBoundingClientRect()
+
+        return {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        }
+      }
+
+      projected
+        .set(visual.node.x ?? 0, visual.node.y ?? 0, visual.node.z ?? 0)
+        .project(camera)
+      if (projected.z > 1) {
+        return null
+      }
+      if (visual.labelWidth === 0) {
+        visual.labelWidth = visual.label.offsetWidth
+        visual.labelHeight = visual.label.offsetHeight
+      }
+      const width = element.clientWidth || 1
+      const height = element.clientHeight || 1
+      const x = (projected.x * 0.5 + 0.5) * width
+      const y = (-projected.y * 0.5 + 0.5) * height
+
+      return {
+        left: x + 12,
+        top: y - visual.labelHeight / 2,
+        width: visual.labelWidth,
+        height: visual.labelHeight,
+      }
+    }
+
     const scene = engine.scene()
     scene.fog = new Fog(FOG_COLOR, 900, 3000)
 
@@ -671,21 +733,10 @@ export function GraphCanvas({
         hoveredId = node?.id ?? null
       })
       .onNodeClick((node) => {
-        if (!focusedRef.current) {
-          focusedRef.current = true
-          focusReturnRef.current = {
-            depth: rig.depthTarget,
-            offset: rig.offsetTarget,
-          }
-        }
-        rig.depthTarget = node.z ?? 0
-        rig.xTarget = node.x ?? 0
-        rig.yTarget = node.y ?? 0
-        rig.offsetTarget = FOCUS_OFFSET
-        handlersRef.current.onSelect?.(node.id)
+        handlersRef.current.onSelect?.(node.id, anchorFor(node.id))
       })
       .onBackgroundClick(() => {
-        handlersRef.current.onSelect?.(null)
+        handlersRef.current.onSelect?.(null, null)
       })
 
     engineRef.current = engine
@@ -772,6 +823,7 @@ export function GraphCanvas({
       resetObjectsRef.current = null
       syncStylesRef.current = null
       updateVisualsRef.current = null
+      syncFreezeRef.current = null
       if (controlsRef) {
         controlsRef.current = null
       }
@@ -783,19 +835,11 @@ export function GraphCanvas({
     syncStylesRef.current?.()
   }, [dimmedIds])
 
-  // Closing the details panel (selection cleared) returns the camera from the
-  // focused node back onto the timeline axis at the same year.
+  // Selecting a node freezes the camera without moving it; clearing the card
+  // returns control to the wheel and pointer.
   useEffect(() => {
-    if (selectedId || !focusedRef.current) {
-      return
-    }
-    focusedRef.current = false
-    const rig = rigRef.current
-    const snapshot = focusReturnRef.current
-    rig.depthTarget = snapshot?.depth ?? rig.depthTarget
-    rig.offsetTarget = snapshot?.offset ?? START_OFFSET
-    rig.xTarget = 0
-    rig.yTarget = 0
+    selectedRef.current = selectedId ?? null
+    syncFreezeRef.current?.()
   }, [selectedId])
 
   useEffect(() => {
@@ -806,8 +850,6 @@ export function GraphCanvas({
 
     resetObjectsRef.current?.()
     Object.assign(rigRef.current, initialRig())
-    focusedRef.current = false
-    focusReturnRef.current = null
     engine.camera().position.set(0, 0, START_OFFSET)
     engine.camera().quaternion.identity()
     timeRangeRef.current =
@@ -840,25 +882,12 @@ function createLabelElement(
 
   const date = document.createElement('span')
   date.className = 'graph-label__date'
-  date.textContent = formatEventDate(node.occurredAt)
+  date.textContent = formatEventDay(node.occurredAt)
 
   label.append(title, date)
   layer.appendChild(label)
 
   return label
-}
-
-function formatEventDate(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return ''
-  }
-
-  return date.toLocaleDateString('en', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
 }
 
 /**

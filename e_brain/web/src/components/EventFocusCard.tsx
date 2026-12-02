@@ -1,0 +1,428 @@
+import { X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { GraphNode } from '../api/graph'
+import { useEventDetail } from '../api/queries'
+import type { FocusAnchor } from '../graph/GraphCanvas'
+import { formatEventDay } from '../lib/format'
+import { EventDetailsContent } from './DetailsPanel'
+
+/** Mirrors the reference timeline: a long, decelerating slide. */
+const EASE_MOVE = 'cubic-bezier(0.86, 0, 0.07, 1)'
+/** The window fades in quickly, then settles with an in-out scale. */
+const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'
+const EASE_IN_OUT = 'cubic-bezier(0.65, 0, 0.35, 1)'
+const EASE_IN = 'cubic-bezier(0.4, 0, 1, 1)'
+const FLY_MS = 520
+const ENTER_MS = 260
+const EXIT_MS = 200
+const RETRACT_MS = 420
+/** Matches `--radius-panel`; the header inset is the CSS scale origin. */
+const PANEL_RADIUS = 10
+/** Gap between title and date at label scale; it grows with the flight. */
+const LABEL_GAP = 1.4
+
+interface EventFocusCardProps {
+  eventId: string
+  node?: GraphNode
+  /** Screen box of the clicked node label; `null` when the card opens without one. */
+  anchor: FocusAnchor | null
+  closing: boolean
+  onClose: () => void
+  onClosed: () => void
+  onNewChild: (id: string) => void
+}
+
+interface CardRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/**
+ * Centered event window. The label first travels to the header slot on its own;
+ * only then the window fades and scales in around it, so the tooltip and the
+ * dialog never morph into each other mid-flight.
+ */
+export function EventFocusCard({
+  eventId,
+  node,
+  anchor,
+  closing,
+  onClose,
+  onClosed,
+  onNewChild,
+}: EventFocusCardProps) {
+  const detail = useEventDetail(eventId)
+  const event = detail.data
+  const title = event?.title ?? node?.title ?? ''
+  const occurredAt = event?.occurred_at ?? node?.occurred_at ?? null
+  const occurredUntil = event?.occurred_until ?? node?.occurred_until ?? null
+  const tag = event?.tag ?? node?.tag ?? null
+  const day = occurredAt ? formatEventDay(occurredAt) : ''
+  const untilDay = occurredUntil ? formatEventDay(occurredUntil) : ''
+  const dateLine = untilDay && untilDay !== day ? `${day} — ${untilDay}` : day
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [entered, setEntered] = useState(false)
+  const [shown, setShown] = useState(reduced)
+  const [revealed, setRevealed] = useState(reduced)
+  const [startAnchor] = useState(anchor)
+  const cardRef = useRef<HTMLElement>(null)
+  const tooltipRef = useRef<HTMLDivElement>(null)
+  const headingRef = useRef<HTMLDivElement>(null)
+  const animationsRef = useRef<Animation[]>([])
+  const tooltipScaleRef = useRef({ x: 1, y: 1 })
+  const headerRectRef = useRef<CardRect | null>(null)
+  const onClosedRef = useRef(onClosed)
+
+  useEffect(() => {
+    onClosedRef.current = onClosed
+  })
+
+  // Opening: phase one is the label alone travelling to the header slot; phase
+  // two is the window fading and scaling in around the landed label.
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    const heading = headingRef.current
+    if (!card || !heading) {
+      return
+    }
+    const frame = requestAnimationFrame(() => setEntered(true))
+    const final = finalCardRect()
+    const start = startAnchor
+    const animations: Animation[] = []
+    animationsRef.current = []
+
+    const play = (
+      element: Element,
+      keyframes: Keyframe[],
+      options: KeyframeAnimationOptions,
+    ) => {
+      const animation = element.animate(keyframes, options)
+      animations.push(animation)
+      animationsRef.current.push(animation)
+
+      return animation
+    }
+
+    const enterWindow = () => {
+      const fade = play(card, [{ opacity: 0 }, { opacity: 1 }], {
+        duration: ENTER_MS,
+        easing: EASE_OUT,
+        fill: 'both',
+      })
+      const grow = play(
+        card,
+        [{ transform: 'scale(0.5)' }, { transform: 'scale(1)' }],
+        { duration: ENTER_MS, easing: EASE_IN_OUT, fill: 'both' },
+      )
+
+      return Promise.all([fade.finished, grow.finished]).then(() => {
+        card.style.opacity = '1'
+        card.style.transform = 'none'
+        fade.cancel()
+        grow.cancel()
+        setShown(true)
+        setRevealed(true)
+        animationsRef.current = []
+      })
+    }
+
+    applyRect(card, final)
+    card.style.opacity = '0'
+    card.style.transform = 'scale(0.5)'
+
+    if (reduced) {
+      card.style.opacity = '1'
+      card.style.transform = 'none'
+      if (tooltipRef.current) {
+        tooltipRef.current.style.visibility = 'hidden'
+      }
+
+      return () => {
+        cancelAnimationFrame(frame)
+        animations.forEach((animation) => animation.cancel())
+        animationsRef.current = []
+      }
+    }
+
+    if (!start) {
+      let cancelled = false
+      enterWindow()
+        .then(() => {
+          if (!cancelled) {
+            animations.forEach((animation) => animation.cancel())
+          }
+        })
+        .catch(() => {})
+
+      return () => {
+        cancelled = true
+        cancelAnimationFrame(frame)
+        animations.forEach((animation) => animation.cancel())
+        animationsRef.current = []
+      }
+    }
+
+    // Measure the header at its final scale, before the window is scaled down.
+    card.style.transform = 'none'
+    const headerRect = heading.getBoundingClientRect()
+    headerRectRef.current = {
+      left: headerRect.left,
+      top: headerRect.top,
+      width: headerRect.width,
+      height: headerRect.height,
+    }
+    card.style.transform = 'scale(0.5)'
+
+    const tooltip = tooltipRef.current
+    if (tooltip) {
+      tooltip.style.left = `${start.left}px`
+      tooltip.style.top = `${start.top}px`
+      tooltip.style.visibility = 'visible'
+      tooltip.style.gap = `${LABEL_GAP}px`
+      const natural = tooltip.getBoundingClientRect()
+      tooltip.style.gap = ''
+      const scale = {
+        x: clamp(start.width / natural.width, 0.3, 1),
+        y: clamp(start.height / natural.height, 0.3, 1),
+      }
+      tooltipScaleRef.current = scale
+      play(
+        tooltip,
+        [
+          { transform: `scale(${scale.x}, ${scale.y})`, gap: `${LABEL_GAP}px` },
+          {
+            transform: `translate(${headerRect.left - start.left}px, ${
+              headerRect.top - start.top
+            }px) scale(1, 1)`,
+            gap: '4px',
+          },
+        ],
+        { duration: FLY_MS, easing: EASE_MOVE, fill: 'both' },
+      )
+    }
+
+    let cancelled = false
+    Promise.all(animations.map((animation) => animation.finished))
+      .then(() => {
+        if (cancelled) {
+          return
+        }
+        if (tooltip) {
+          tooltip.style.visibility = 'hidden'
+        }
+
+        return enterWindow()
+      })
+      .then(() => {
+        if (!cancelled) {
+          animations.forEach((animation) => animation.cancel())
+          animationsRef.current = []
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+      animations.forEach((animation) => animation.cancel())
+      animationsRef.current = []
+    }
+  }, [startAnchor, reduced])
+
+  // Closing: the window fades back out, then the label retracts to its node.
+  useEffect(() => {
+    if (!closing) {
+      return
+    }
+    const card = cardRef.current
+    if (!card) {
+      onClosedRef.current()
+
+      return
+    }
+    const start = startAnchor
+    const animations: Animation[] = []
+    animationsRef.current.forEach((animation) => animation.cancel())
+    animationsRef.current = []
+    let cancelled = false
+
+    const play = (
+      element: Element,
+      keyframes: Keyframe[],
+      options: KeyframeAnimationOptions,
+    ) => {
+      const animation = element.animate(keyframes, options)
+      animations.push(animation)
+      animationsRef.current.push(animation)
+
+      return animation
+    }
+
+    const retractLabel = (target: FocusAnchor) => {
+      const tooltip = tooltipRef.current
+      const headerRect = headerRectRef.current
+      if (!tooltip || !headerRect) {
+        onClosedRef.current()
+
+        return
+      }
+      tooltip.style.left = `${headerRect.left}px`
+      tooltip.style.top = `${headerRect.top}px`
+      tooltip.style.visibility = 'visible'
+      const scale = tooltipScaleRef.current
+      play(
+        tooltip,
+        [
+          { transform: 'translate(0px, 0px) scale(1, 1)', gap: '4px' },
+          {
+            transform: `translate(${target.left - headerRect.left}px, ${
+              target.top - headerRect.top
+            }px) scale(${scale.x}, ${scale.y})`,
+            gap: `${LABEL_GAP}px`,
+          },
+        ],
+        { duration: RETRACT_MS, easing: EASE_MOVE, fill: 'both' },
+      ).finished
+        .then(() => {
+          if (!cancelled) {
+            onClosedRef.current()
+          }
+        })
+        .catch(() => {})
+    }
+
+    if (!start || reduced) {
+      play(card, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: 180,
+        easing: 'linear',
+        fill: 'both',
+      }).finished
+        .then(() => {
+          if (!cancelled) {
+            onClosedRef.current()
+          }
+        })
+        .catch(() => {})
+    } else {
+      const target = start
+      const fade = play(card, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: EXIT_MS,
+        easing: EASE_IN,
+        fill: 'both',
+      })
+      const shrink = play(
+        card,
+        [{ transform: 'scale(1)' }, { transform: 'scale(0.5)' }],
+        { duration: EXIT_MS, easing: EASE_IN_OUT, fill: 'both' },
+      )
+      Promise.all([fade.finished, shrink.finished])
+        .then(() => {
+          if (!cancelled) {
+            retractLabel(target)
+          }
+        })
+        .catch(() => {})
+    }
+
+    return () => {
+      cancelled = true
+      animations.forEach((animation) => animation.cancel())
+      animationsRef.current = []
+    }
+  }, [closing, startAnchor, reduced])
+
+  return (
+    <div
+      className={`event-focus${entered ? ' is-entered' : ''}${closing ? ' is-closing' : ''}`}
+    >
+      <button
+        type="button"
+        className="event-focus__scrim"
+        aria-label="Close event details"
+        tabIndex={-1}
+        onClick={onClose}
+      />
+
+      {startAnchor && (
+        <div
+          ref={tooltipRef}
+          className="event-focus__tooltip"
+          style={{ left: startAnchor.left, top: startAnchor.top }}
+          aria-hidden="true"
+        >
+          <span className="event-focus__tooltip-title">{title || ' '}</span>
+          <span className="event-focus__tooltip-date">{dateLine}</span>
+        </div>
+      )}
+
+      <section
+        ref={cardRef}
+        className={`event-focus__card${shown ? ' is-shown' : ''}${
+          revealed ? ' is-revealed' : ''
+        }`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="event-focus-title"
+      >
+        <div className="event-focus__surface" aria-hidden="true" />
+
+        <div className="event-focus__header">
+          <div ref={headingRef} className="event-focus__heading">
+            <h2 id="event-focus-title" className="event-focus__title">
+              {title || 'Event'}
+            </h2>
+            <p className="event-focus__date">{dateLine}</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="icon-button event-focus__close"
+          onClick={onClose}
+          aria-label="Close details"
+        >
+          <X size={14} />
+        </button>
+
+        <div className="event-focus__body">
+          <div className="event-focus__reveal">
+            {tag && (
+              <span className="tag-chip event-focus__tag">
+                <span className="tag-chip__dot" style={{ background: tag.color }} />
+                {tag.name}
+              </span>
+            )}
+            <EventDetailsContent eventId={eventId} onNewChild={onNewChild} />
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function finalCardRect(): CardRect {
+  const width = Math.min(520, window.innerWidth - 32)
+  const height = Math.min(window.innerHeight * 0.64, 540)
+
+  return {
+    left: (window.innerWidth - width) / 2,
+    top: (window.innerHeight - height) / 2,
+    width,
+    height,
+  }
+}
+
+function applyRect(element: HTMLElement, rect: CardRect): void {
+  element.style.left = `${rect.left}px`
+  element.style.top = `${rect.top}px`
+  element.style.width = `${rect.width}px`
+  element.style.height = `${rect.height}px`
+  element.style.borderRadius = `${PANEL_RADIUS}px`
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}

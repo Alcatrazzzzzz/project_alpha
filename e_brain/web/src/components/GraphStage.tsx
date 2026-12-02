@@ -1,11 +1,12 @@
 import { Focus, Minus, Plus, SlidersHorizontal } from 'lucide-react'
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useGraph, useTags } from '../api/queries'
-import type { GraphControls } from '../graph/GraphCanvas'
+import type { FocusAnchor, GraphControls } from '../graph/GraphCanvas'
 import { dimmedIds, filterGraph, timeDomain, yearAt } from '../graph/timeline'
 import { CreateEventDialog } from './CreateEventDialog'
 import { DetailsPanel } from './DetailsPanel'
+import { EventFocusCard } from './EventFocusCard'
 import { FilterPanel } from './FilterPanel'
 
 const GraphCanvas = lazy(async () => {
@@ -20,6 +21,12 @@ interface Selection {
   to: number
 }
 
+interface FocusSelection {
+  id: string
+  /** Screen box of the label that should fly into the window header. */
+  anchor: FocusAnchor | null
+}
+
 export function GraphStage() {
   const { data, isError, isPending, refetch } = useGraph()
   const tags = useTags()
@@ -28,12 +35,67 @@ export function GraphStage() {
   const [isolate, setIsolate] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [hiddenTags, setHiddenTags] = useState<ReadonlySet<string>>(() => new Set())
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [focus, setFocus] = useState<FocusSelection | null>(null)
+  const [closing, setClosing] = useState(false)
   const [viewTime, setViewTime] = useState<number | null>(null)
   const [traveled, setTraveled] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [createParent, setCreateParent] = useState<string | null>(null)
   const graphControls = useRef<GraphControls | null>(null)
+  const narrow = useNarrowViewport()
+  const selectedId = focus?.id ?? null
+  const nodeById = useMemo(
+    () => new Map((data?.nodes ?? []).map((node) => [node.id, node])),
+    [data],
+  )
+
+  const closeSelection = () => {
+    if (!focus) {
+      return
+    }
+    if (narrow) {
+      setFocus(null)
+      setClosing(false)
+
+      return
+    }
+    setClosing(true)
+  }
+
+  const handleSelect = (id: string | null, anchor: FocusAnchor | null) => {
+    if (id === null) {
+      closeSelection()
+
+      return
+    }
+    setClosing(false)
+    setFocus((previous) => (previous?.id === id ? previous : { id, anchor }))
+  }
+
+  const openFocus = (id: string) => {
+    setClosing(false)
+    setFocus({ id, anchor: null })
+  }
+
+  useEffect(() => {
+    if (!focus) {
+      return
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') {
+        return
+      }
+      if (narrow) {
+        setFocus(null)
+        setClosing(false)
+      } else {
+        setClosing(true)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [focus, narrow])
 
   // The selection is tied to the current domain, so a refetched range resets it
   // without a state-syncing effect.
@@ -120,7 +182,7 @@ export function GraphStage() {
             onClose={() => setCreateOpen(false)}
             onCreated={(id) => {
               setCreateOpen(false)
-              setSelectedId(id)
+              openFocus(id)
             }}
           />
         )}
@@ -151,7 +213,7 @@ export function GraphStage() {
               dimmedIds={dimmed}
               selectedId={selectedId}
               controlsRef={graphControls}
-              onSelect={setSelectedId}
+              onSelect={handleSelect}
               onTimelinePosition={setViewTime}
               onTraveled={() => setTraveled(true)}
             />
@@ -257,10 +319,32 @@ export function GraphStage() {
           />
         )}
 
-        {selectedId && (
+        {focus && narrow && (
           <DetailsPanel
-            eventId={selectedId}
-            onClose={() => setSelectedId(null)}
+            eventId={focus.id}
+            onClose={() => {
+              setFocus(null)
+              setClosing(false)
+            }}
+            onNewChild={(id) => {
+              setCreateParent(id)
+              setCreateOpen(true)
+            }}
+          />
+        )}
+
+        {focus && !narrow && (
+          <EventFocusCard
+            key={focus.id}
+            eventId={focus.id}
+            node={nodeById.get(focus.id)}
+            anchor={focus.anchor}
+            closing={closing}
+            onClose={closeSelection}
+            onClosed={() => {
+              setFocus(null)
+              setClosing(false)
+            }}
             onNewChild={(id) => {
               setCreateParent(id)
               setCreateOpen(true)
@@ -284,7 +368,7 @@ export function GraphStage() {
           onCreated={(id) => {
             setCreateOpen(false)
             setCreateParent(null)
-            setSelectedId(id)
+            openFocus(id)
           }}
         />
       )}
@@ -308,4 +392,21 @@ function StageMessage({ title, hint, action }: StageMessageProps) {
       </div>
     </main>
   )
+}
+
+const NARROW_QUERY = '(max-width: 720px)'
+
+/** Narrow screens keep the slide-over panel; it has no room for the flight. */
+function useNarrowViewport(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_QUERY).matches)
+
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_QUERY)
+    const update = (event: MediaQueryListEvent) => setNarrow(event.matches)
+    query.addEventListener('change', update)
+
+    return () => query.removeEventListener('change', update)
+  }, [])
+
+  return narrow
 }

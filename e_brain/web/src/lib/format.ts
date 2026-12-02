@@ -3,6 +3,12 @@ const dateTimeFormatter = new Intl.DateTimeFormat('en', {
   timeStyle: 'short',
 })
 
+const dayFormatter = new Intl.DateTimeFormat('en', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+})
+
 /** Formats an RFC3339 timestamp for the event card; invalid input is shown as-is. */
 export function formatEventTime(value: string): string {
   const date = new Date(value)
@@ -11,6 +17,16 @@ export function formatEventTime(value: string): string {
   }
 
   return dateTimeFormatter.format(date)
+}
+
+/** Formats a timestamp as a short day, like the floating graph labels. */
+export function formatEventDay(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return ''
+  }
+
+  return dayFormatter.format(date)
 }
 
 /** Formats a Date as the local `YYYY-MM-DDTHH:mm` value of a datetime-local input. */

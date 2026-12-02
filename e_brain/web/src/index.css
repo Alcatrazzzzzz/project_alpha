@@ -929,6 +929,236 @@ body {
   border-color: var(--color-text-muted);
 }
 
+/* Окно события: сначала подпись летит в заголовок, затем окно всплывает */
+
+.event-focus {
+  position: fixed;
+  z-index: 6;
+  inset: 0;
+}
+
+.event-focus__scrim {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  background: radial-gradient(
+    120% 90% at 50% 50%,
+    rgba(5, 3, 2, 0.18),
+    rgba(5, 3, 2, 0.62)
+  );
+  border: 0;
+  opacity: 0;
+  cursor: default;
+  transition: opacity 320ms var(--ease-out);
+}
+
+.event-focus.is-entered .event-focus__scrim {
+  opacity: 1;
+}
+
+.event-focus.is-closing .event-focus__scrim {
+  opacity: 0;
+  transition-duration: 200ms;
+}
+
+.event-focus__tooltip {
+  position: fixed;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: top left;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+  visibility: hidden;
+}
+
+.event-focus__tooltip-title {
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: rgba(250, 249, 245, 0.95);
+}
+
+.event-focus__tooltip-date {
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(250, 249, 245, 0.58);
+}
+
+.event-focus__card {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100vw - 32px));
+  height: min(64vh, 540px);
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  opacity: 0;
+  transform: scale(0.5);
+  /* Scales out of the header slot, where the label just landed. */
+  transform-origin: 16px 16px;
+  pointer-events: none;
+}
+
+.event-focus__card.is-shown {
+  pointer-events: auto;
+}
+
+.event-focus__surface {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-surface-raised) 96%, transparent);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: inherit;
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--color-shadow) 46%, transparent);
+  pointer-events: none;
+}
+
+.event-focus__header {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding: var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border-neutral);
+}
+
+.event-focus__heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.event-focus__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: var(--font-weight-control);
+  line-height: 1.3;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.event-focus__date {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.event-focus__close {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-out);
+}
+
+.event-focus__card.is-revealed .event-focus__close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.event-focus__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.event-focus__body::-webkit-scrollbar {
+  display: none;
+}
+
+.event-focus__card.is-revealed .event-focus__body {
+  overflow-y: auto;
+}
+
+.event-focus__reveal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 240ms var(--ease-out) 80ms,
+    transform 240ms var(--ease-out) 80ms;
+}
+
+.event-focus__card.is-revealed .event-focus__reveal {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.event-focus__reveal .details__body {
+  padding: 0;
+}
+
+.event-focus__tag {
+  align-self: flex-start;
+}
+
+.event-focus.is-closing .event-focus__reveal,
+.event-focus.is-closing .event-focus__close {
+  opacity: 0;
+  transition-delay: 0ms;
+  transition-duration: 140ms;
+}
+
+.event-focus__card.is-revealed .details__ref {
+  animation: event-chip-pop 320ms var(--ease-out) both;
+  animation-delay: 200ms;
+}
+
+.event-focus__card.is-revealed .details__ref:nth-child(2) {
+  animation-delay: 250ms;
+}
+
+.event-focus__card.is-revealed .details__ref:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+.event-focus__card.is-revealed .details__ref:nth-child(4) {
+  animation-delay: 350ms;
+}
+
+.event-focus__card.is-revealed .details__ref:nth-child(n + 5) {
+  animation-delay: 400ms;
+}
+
+@keyframes event-chip-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-focus__scrim,
+  .event-focus__close,
+  .event-focus__reveal {
+    transition: none;
+  }
+
+  .event-focus__card.is-revealed .details__ref {
+    animation: none;
+  }
+}
+
 /* Тег */
 
 .tag-chip {
