@@ -165,6 +165,46 @@ describe('buildGraph', () => {
     expect(graph.timeMax).toBe(end)
   })
 
+  it('maps dates against the provided store-wide domain', () => {
+    const min = Date.parse('2019-01-01T00:00:00Z')
+    const max = Date.parse('2023-01-01T00:00:00Z')
+    const graph = buildGraph(response(), { min, max })
+    const start = Date.parse('2020-01-01T00:00:00Z')
+    const end = Date.parse('2022-01-01T00:00:00Z')
+    const span = max - min
+
+    expect(graph.timeMin).toBe(min)
+    expect(graph.timeMax).toBe(max)
+    expect(graph.nodes[0].z).toBeCloseTo(-((start - min) / span) * TIMELINE_DEPTH)
+    expect(graph.nodes[2].z).toBeCloseTo(-((end - min) / span) * TIMELINE_DEPTH)
+  })
+
+  it('keeps a node on the same z when its neighbours are filtered out', () => {
+    const domain = {
+      min: Date.parse('2019-01-01T00:00:00Z'),
+      max: Date.parse('2023-01-01T00:00:00Z'),
+    }
+    const full = buildGraph(response(), domain)
+    const single = buildGraph(
+      response({ nodes: [response().nodes[1]], edges: [] }),
+      domain,
+    )
+
+    expect(single.nodes[0].z).toBeCloseTo(full.nodes[1].z)
+  })
+
+  it('clamps nodes that fall outside the domain to its ends', () => {
+    const domain = {
+      min: Date.parse('2021-01-01T00:00:00Z'),
+      max: Date.parse('2021-06-01T00:00:00Z'),
+    }
+    const graph = buildGraph(response(), domain)
+    const byId = new Map(graph.nodes.map((node) => [node.id, node]))
+
+    expect(byId.get('a')?.z).toBe(0)
+    expect(byId.get('c')?.z).toBe(-TIMELINE_DEPTH)
+  })
+
   it('reports the busiest degree so sizes can be normalized', () => {
     const graph = buildGraph(response())
 

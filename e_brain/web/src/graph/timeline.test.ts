@@ -130,16 +130,19 @@ describe('labels', () => {
 })
 
 describe('year marks', () => {
-  it('places a mark in the middle of every full year', () => {
-    const marks = yearMarks(
-      Date.parse('2019-01-01T00:00:00Z'),
-      Date.parse('2021-01-01T00:00:00Z'),
-      1800,
-    )
+  it('anchors a mark at the January 1 boundary', () => {
+    const min = Date.parse('2019-01-01T00:00:00Z')
+    const max = Date.parse('2021-01-01T00:00:00Z')
+    const january2020 = Date.parse('2020-01-01T00:00:00Z')
+    const marks = yearMarks(min, max, 1800)
 
     expect(marks.map((mark) => mark.year)).toEqual([2019, 2020])
-    expect(marks[0].z).toBeLessThan(0)
-    expect(marks[1].z).toBeLessThan(marks[0].z)
+    // The first year starts exactly at the range floor, so its mark is at z 0;
+    // the next one sits at its own January 1.
+    expect(marks[0].z).toBe(0)
+    expect(marks[1].z).toBeCloseTo(
+      -((january2020 - min) / (max - min)) * 1800,
+    )
   })
 
   it('keeps marks inside the depth axis', () => {
@@ -153,7 +156,7 @@ describe('year marks', () => {
     expect(marks.every((mark) => mark.z <= 0 && mark.z >= -1800)).toBe(true)
   })
 
-  it('uses the visible slice of a partial year', () => {
+  it('clamps a partial first year to the range floor', () => {
     const marks = yearMarks(
       Date.parse('2021-02-01T00:00:00Z'),
       Date.parse('2021-03-01T00:00:00Z'),
@@ -161,7 +164,7 @@ describe('year marks', () => {
     )
 
     expect(marks.map((mark) => mark.year)).toEqual([2021])
-    expect(marks[0].z).toBe(-900)
+    expect(marks[0].z).toBe(0)
   })
 
   it('returns nothing without a positive range', () => {

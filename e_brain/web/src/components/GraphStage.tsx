@@ -204,6 +204,7 @@ export function GraphStage() {
           >
             <GraphCanvas
               data={visible}
+              domain={domain}
               dimmedIds={dimmed}
               selectedId={selectedId}
               controlsRef={graphControls}

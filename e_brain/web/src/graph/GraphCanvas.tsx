@@ -35,7 +35,7 @@ import {
 } from './buildGraph'
 import { mixHex } from './palette'
 import { yearMarks } from './timeline'
-import type { YearMark } from './timeline'
+import type { TimeDomain, YearMark } from './timeline'
 
 type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
 
@@ -69,19 +69,23 @@ const YEAR_LABEL_HEIGHT = 180
 const YEAR_ASPECT = 4
 /** Peak opacity of the year mark; it is scenery, not a headline. */
 const YEAR_OPACITY = 0.16
-/** The next mark waits until the current one has fully disappeared. */
+/**
+ * Marks live on their January 1 plane. A mark fades in when it is this far
+ * ahead and lingers for a short fly-through after the plane crosses it, then
+ * hides. Consecutive windows leave a small gap, so only one is ever on screen.
+ */
 const YEAR_ENTRY_START = 0.7
-const YEAR_ENTRY_END = 0.62
-/** Fade to this share of the peak opacity while the camera flies through. */
-const YEAR_GHOST_START = 0.05
-const YEAR_GHOST_END = -0.03
-const YEAR_GHOST_OPACITY = 0.4
-const YEAR_EXIT_START = -0.12
+const YEAR_ENTRY_END = 0.35
+const YEAR_EXIT_START = -0.1
 const YEAR_PASS_END = -0.25
-/** A passed mark grows a little more, then fades over this phase window. */
-const YEAR_GROW_START = 0.3
-const YEAR_GROW_END = -0.12
-const YEAR_PASS_GROW = 1.2
+/** An approaching label grows from this share of its size to full at the plane. */
+const YEAR_GROW_START = 0.5
+const YEAR_GROW_MIN = 0.7
+const YEAR_GROW_MAX = 1.2
+/** Average Gregorian year, used to convert depth units back into time. */
+const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
+/** Upper bound on label textures; longer histories thin the marks. */
+const YEAR_MARK_LIMIT = 60
 
 /** World size of a hub node; leaf nodes scale down from here. */
 const NODE_SIZE = 18
@@ -204,6 +208,11 @@ interface YearVisual {
 
 interface GraphCanvasProps {
   data: GraphResponse
+  /**
+   * Store-wide time range. Keeps the date-to-z mapping identical to the
+   * timeline scrubber and stable when the graph is filtered.
+   */
+  domain: TimeDomain | null
   dimmedIds: ReadonlySet<string>
   /** Currently selected event; the camera freezes while it is set. */
   selectedId?: string | null
@@ -245,6 +254,7 @@ function initialRig(): CameraRig {
  */
 export function GraphCanvas({
   data,
+  domain,
   dimmedIds,
   selectedId,
   controlsRef,
@@ -270,7 +280,7 @@ export function GraphCanvas({
   const syncStylesRef = useRef<(() => void) | null>(null)
   const updateVisualsRef = useRef<(() => void) | null>(null)
   const handlersRef = useRef({ onSelect, onTraveled })
-  const graph = useMemo(() => buildGraph(data), [data])
+  const graph = useMemo(() => buildGraph(data, domain), [data, domain])
 
   useEffect(() => {
     handlersRef.current = { onSelect, onTraveled }
@@ -581,10 +591,10 @@ export function GraphCanvas({
         })
       }
 
-      // Year marks are scenery: one mark at a time, with a short gap before
-      // the next one fades in. The passed mark dims to a ghost while the
-      // camera flies through it. Scaling by the camera distance keeps the
-      // screen size stable while the proximity factor sells the approach.
+      // Year labels sit on their January 1 plane in the scene. A mark fades in
+      // while it is ahead, grows as the camera approaches, and then flies past
+      // for a short while after the plane crosses it before it is hidden.
+      // Windows of neighbouring marks do not overlap, so only one is on screen.
       const yearSpacing = yearSpacingRef.current
       if (yearSpacing > 0) {
         for (const visual of yearVisualsRef.current) {
@@ -598,24 +608,21 @@ export function GraphCanvas({
             visual.mesh.visible = false
             continue
           }
+
           const entry =
             1 - smoothstep(YEAR_ENTRY_END, YEAR_ENTRY_START, phase)
-          const ghost =
-            YEAR_GHOST_OPACITY +
-            (1 - YEAR_GHOST_OPACITY) *
-              smoothstep(YEAR_GHOST_END, YEAR_GHOST_START, phase)
           const exit = smoothstep(YEAR_PASS_END, YEAR_EXIT_START, phase)
-          const opacity = YEAR_OPACITY * entry * ghost * exit
+          const opacity = YEAR_OPACITY * entry * exit
           if (opacity < 0.002) {
             visual.mesh.visible = false
             continue
           }
-          const proximity = 1 - Math.min(Math.max(phase / YEAR_GROW_START, 0), 1)
-          const surge =
-            1 +
-            YEAR_PASS_GROW *
-              (1 - smoothstep(YEAR_GROW_END, YEAR_GROW_START, phase))
-          const grow = reduceMotion ? 1 : (0.7 + 0.9 * proximity) * surge
+
+          const proximity =
+            1 - Math.min(Math.max(phase / YEAR_GROW_START, 0), 1)
+          const grow = reduceMotion
+            ? 1
+            : YEAR_GROW_MIN + (YEAR_GROW_MAX - YEAR_GROW_MIN) * proximity
           const height = YEAR_LABEL_HEIGHT * (distance / START_OFFSET) * grow
           visual.mesh.visible = true
           visual.material.opacity = opacity
@@ -975,17 +982,20 @@ export function GraphCanvas({
     const group = yearGroupRef.current
     const geometry = yearGeometryRef.current
     if (group && geometry && graph.nodes.length > 0) {
-      const marks = yearMarks(graph.timeMin, graph.timeMax, TIMELINE_DEPTH)
-      let spacing = Number.POSITIVE_INFINITY
-      for (let index = 1; index < marks.length; index += 1) {
-        spacing = Math.min(
-          spacing,
-          Math.abs(marks[index].z - marks[index - 1].z),
-        )
-      }
+      const marks = yearMarks(
+        graph.timeMin,
+        graph.timeMax,
+        TIMELINE_DEPTH,
+        YEAR_MARK_LIMIT,
+      )
+      // One nominal year in world units. Derived from the whole span rather
+      // than the gap between marks: the first and last years are partial, and
+      // their clamped marks would otherwise shrink the phase scale.
+      const spanMs = Math.max(graph.timeMax - graph.timeMin, 1)
+      const yearUnits = (TIMELINE_DEPTH * YEAR_MS) / spanMs
       yearSpacingRef.current =
-        Number.isFinite(spacing) && spacing > 0
-          ? spacing
+        Number.isFinite(yearUnits) && yearUnits > 0
+          ? yearUnits
           : TIMELINE_DEPTH / 4
 
       for (const mark of marks) {
@@ -1002,6 +1012,7 @@ export function GraphCanvas({
         mesh.renderOrder = -1
         mesh.visible = false
         group.add(mesh)
+
         yearVisualsRef.current.push({ mark, mesh, material })
       }
     }
@@ -1130,16 +1141,17 @@ function createYearTexture(year: number): CanvasTexture {
     context.fillText(text, width / 2, height / 2)
 
     const textWidth = context.measureText(text).width
-    const gap = 44
-    const left = Math.max(24, width / 2 - textWidth / 2 - gap)
-    const right = Math.min(width - 24, width / 2 + textWidth / 2 + gap)
+    const gap = 40
+    const dash = 56
+    const leftStart = width / 2 - textWidth / 2 - gap
+    const rightStart = width / 2 + textWidth / 2 + gap
     context.strokeStyle = 'rgba(250, 249, 245, 0.6)'
-    context.lineWidth = 6
+    context.lineWidth = 5
     context.beginPath()
-    context.moveTo(24, height / 2)
-    context.lineTo(left, height / 2)
-    context.moveTo(right, height / 2)
-    context.lineTo(width - 24, height / 2)
+    context.moveTo(leftStart, height / 2)
+    context.lineTo(leftStart - dash, height / 2)
+    context.moveTo(rightStart, height / 2)
+    context.lineTo(rightStart + dash, height / 2)
     context.stroke()
   }
   const texture = new CanvasTexture(canvas)

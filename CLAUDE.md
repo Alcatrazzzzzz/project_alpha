@@ -75,4 +75,5 @@
 - Always clean up ports: stop any dev/API/test servers you started (including child processes) and verify with `netstat` that the ports are free before finishing.
 - When fixing a bug, record it in life_scheduler/docs/bugs.md.
 - When the user requests animation changes, follow the /animate skill.
+- Confirm the plan with me before making changes when the task's intent is ambiguous or a previous implementation may have been lost.
 <!-- end claude-reflect -->

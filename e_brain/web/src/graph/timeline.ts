@@ -105,9 +105,11 @@ export interface YearMark {
 /**
  * Places one mark per labeled year on the depth axis.
  *
- * The mark sits in the middle of the part of the year that is actually inside
- * the range, so the year you are travelling through is the one approaching the
- * camera plane. Long histories are thinned with [`yearTicks`].
+ * Every mark is anchored at the *start* of its year (January 1, clamped to the
+ * range), so the plane between two marks is exactly one calendar year of
+ * events. This keeps the marks aligned with the graph nodes' z coordinate and
+ * with the year ticks of [`TimelineScrubber`]. Long histories are thinned with
+ * [`yearTicks`].
  */
 export function yearMarks(
   min: number,
@@ -121,13 +123,12 @@ export function yearMarks(
   const span = max - min
   const marks: YearMark[] = []
   for (const year of yearTicks(min, max, maxMarks)) {
-    const overlapStart = Math.max(Date.UTC(year, 0, 1), min)
-    const overlapEnd = Math.min(Date.UTC(year + 1, 0, 1), max)
-    if (overlapEnd <= overlapStart) {
+    const boundary = Date.UTC(year, 0, 1)
+    if (boundary >= max) {
       continue
     }
-    const anchor = overlapStart + (overlapEnd - overlapStart) / 2
-    marks.push({ year, z: -((anchor - min) / span) * depth })
+    const anchor = Math.max(boundary, min)
+    marks.push({ year, z: anchor <= min ? 0 : -((anchor - min) / span) * depth })
   }
 
   return marks

@@ -1,5 +1,6 @@
 import type { LinkObject, NodeObject } from '3d-force-graph'
 import type { GraphResponse } from '../api/graph'
+import type { TimeDomain } from './timeline'
 
 /** Color for events without a tag; matches `--color-text-muted`. */
 export const UNTAGGED_COLOR = '#9c9c99'
@@ -87,8 +88,16 @@ interface LayoutEdge {
  * comes from a group layout. Every connected component gets its own angular
  * wedge and is laid out recursively inside it, so straight parent-child lines
  * stay on the ring and never cut through the empty tunnel the camera flies down.
+ *
+ * `domain` is the store-wide time range shown by the timeline. Passing it keeps
+ * the date-to-z mapping stable when the graph is filtered: nodes outside the
+ * domain clamp to the ends instead of rescaling, so a node never jumps in time
+ * merely because its neighbours are hidden. Without it the node bounds are used.
  */
-export function buildGraph(response: GraphResponse): BuiltGraph {
+export function buildGraph(
+  response: GraphResponse,
+  domain?: TimeDomain | null,
+): BuiltGraph {
   const degree = new Map<string, number>()
   for (const edge of response.edges) {
     degree.set(edge.parent_id, (degree.get(edge.parent_id) ?? 0) + 1)
@@ -97,13 +106,27 @@ export function buildGraph(response: GraphResponse): BuiltGraph {
 
   let minTime = Number.POSITIVE_INFINITY
   let maxTime = Number.NEGATIVE_INFINITY
+  let hasDomain = false
+  if (domain !== null && domain !== undefined) {
+    if (
+      Number.isFinite(domain.min) &&
+      Number.isFinite(domain.max) &&
+      domain.max > domain.min
+    ) {
+      minTime = domain.min
+      maxTime = domain.max
+      hasDomain = true
+    }
+  }
   const times = new Map<string, number>()
   for (const node of response.nodes) {
     const time = Date.parse(node.occurred_at)
     if (Number.isFinite(time)) {
       times.set(node.id, time)
-      minTime = Math.min(minTime, time)
-      maxTime = Math.max(maxTime, time)
+      if (!hasDomain) {
+        minTime = Math.min(minTime, time)
+        maxTime = Math.max(maxTime, time)
+      }
     }
   }
   if (!Number.isFinite(minTime) || !Number.isFinite(maxTime)) {
@@ -121,13 +144,15 @@ export function buildGraph(response: GraphResponse): BuiltGraph {
 
   const nodes: SimNode[] = response.nodes.map((node) => {
     const time = times.get(node.id) ?? minTime
-    const ratio = Number.isFinite(time) ? (time - minTime) / span : 0
+    const ratio = Number.isFinite(time)
+      ? Math.min(Math.max((time - minTime) / span, 0), 1)
+      : 0
     const angle = layout.get(node.id) ?? 0
     // Random radius: neighbours in a chain land in different radial bands, so
     // the edges zigzag across the ring instead of running parallel to time.
     const radius = RING_MIN + unit(hash(`${node.id}|radius`)) * (RING_MAX - RING_MIN)
     const nodeDegree = degree.get(node.id) ?? 0
-    const z = ratio === 0 ? 0 : -ratio * TIMELINE_DEPTH
+    const z = ratio <= 0 ? 0 : -ratio * TIMELINE_DEPTH
     const x = Math.cos(angle) * radius
     const y = Math.sin(angle) * radius
 
