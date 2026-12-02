@@ -95,9 +95,42 @@ export function yearTicks(min: number, max: number, maxTicks = 10): number[] {
   return ticks
 }
 
-/** UTC year of a timestamp, used by the background watermark. */
-export function yearAt(time: number): number {
-  return new Date(time).getUTCFullYear()
+/** A year label placed on the timeline depth axis. */
+export interface YearMark {
+  year: number
+  /** World z of the mark, using the same mapping as the graph nodes. */
+  z: number
+}
+
+/**
+ * Places one mark per labeled year on the depth axis.
+ *
+ * The mark sits in the middle of the part of the year that is actually inside
+ * the range, so the year you are travelling through is the one approaching the
+ * camera plane. Long histories are thinned with [`yearTicks`].
+ */
+export function yearMarks(
+  min: number,
+  max: number,
+  depth: number,
+  maxMarks = 12,
+): YearMark[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min || depth <= 0) {
+    return []
+  }
+  const span = max - min
+  const marks: YearMark[] = []
+  for (const year of yearTicks(min, max, maxMarks)) {
+    const overlapStart = Math.max(Date.UTC(year, 0, 1), min)
+    const overlapEnd = Math.min(Date.UTC(year + 1, 0, 1), max)
+    if (overlapEnd <= overlapStart) {
+      continue
+    }
+    const anchor = overlapStart + (overlapEnd - overlapStart) / 2
+    marks.push({ year, z: -((anchor - min) / span) * depth })
+  }
+
+  return marks
 }
 
 /** Human-readable range label such as `Jan 2019 — Sep 2026`. */

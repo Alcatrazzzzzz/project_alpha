@@ -14,6 +14,9 @@ import {
   Fog,
   Group,
   Line,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
   Points,
   PointsMaterial,
   ShaderMaterial,
@@ -31,6 +34,8 @@ import {
   type SimNode,
 } from './buildGraph'
 import { mixHex } from './palette'
+import { yearMarks } from './timeline'
+import type { YearMark } from './timeline'
 
 type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
 
@@ -48,6 +53,35 @@ const MIN_OFFSET = 160
 const MAX_OFFSET = 6000
 const MIN_TARGET_Z = -TIMELINE_DEPTH - 50
 const MAX_TARGET_Z = 300
+
+/** Base wheel travel, world units per wheel pixel. */
+const WHEEL_SPEED = 0.6
+/** Share of each wheel step that keeps coasting after the input stops. */
+const WHEEL_MOMENTUM = 0.055
+/** Per-frame decay of that coasting momentum. */
+const WHEEL_FRICTION = 0.9
+
+/** Year marks sit slightly below the axis, like the reference timeline. */
+const YEAR_OFFSET_Y = -60
+/** World height of a mark at the default camera distance. */
+const YEAR_LABEL_HEIGHT = 180
+/** Width-to-height ratio shared by every year texture. */
+const YEAR_ASPECT = 4
+/** Peak opacity of the year mark; it is scenery, not a headline. */
+const YEAR_OPACITY = 0.16
+/** The next mark waits until the current one has fully disappeared. */
+const YEAR_ENTRY_START = 0.7
+const YEAR_ENTRY_END = 0.62
+/** Fade to this share of the peak opacity while the camera flies through. */
+const YEAR_GHOST_START = 0.05
+const YEAR_GHOST_END = -0.03
+const YEAR_GHOST_OPACITY = 0.4
+const YEAR_EXIT_START = -0.12
+const YEAR_PASS_END = -0.25
+/** A passed mark grows a little more, then fades over this phase window. */
+const YEAR_GROW_START = 0.3
+const YEAR_GROW_END = -0.12
+const YEAR_PASS_GROW = 1.2
 
 /** World size of a hub node; leaf nodes scale down from here. */
 const NODE_SIZE = 18
@@ -127,6 +161,7 @@ export interface GraphControls {
 interface CameraRig {
   depth: number
   depthTarget: number
+  momentum: number
   offset: number
   offsetTarget: number
   x: number
@@ -160,6 +195,13 @@ interface NodeVisual {
   labelHeight: number
 }
 
+/** A year label mesh plus its place on the depth axis. */
+interface YearVisual {
+  mark: YearMark
+  mesh: Mesh
+  material: MeshBasicMaterial
+}
+
 interface GraphCanvasProps {
   data: GraphResponse
   dimmedIds: ReadonlySet<string>
@@ -167,8 +209,6 @@ interface GraphCanvasProps {
   selectedId?: string | null
   controlsRef?: RefObject<GraphControls | null>
   onSelect?: (id: string | null, anchor: FocusAnchor | null) => void
-  /** Fires with the timestamp at the camera's current depth. */
-  onTimelinePosition?: (time: number) => void
   /** Fires once when the user first scrolls through the timeline. */
   onTraveled?: () => void
 }
@@ -177,6 +217,7 @@ function initialRig(): CameraRig {
   return {
     depth: 0,
     depthTarget: 0,
+    momentum: 0,
     offset: START_OFFSET,
     offsetTarget: START_OFFSET,
     x: 0,
@@ -208,7 +249,6 @@ export function GraphCanvas({
   selectedId,
   controlsRef,
   onSelect,
-  onTimelinePosition,
   onTraveled,
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -216,20 +256,24 @@ export function GraphCanvas({
   const dimmedRef = useRef<ReadonlySet<string>>(new Set())
   const selectedRef = useRef<string | null>(null)
   const syncFreezeRef = useRef<(() => void) | null>(null)
-  const timeRangeRef = useRef<{ min: number; max: number } | null>(null)
   const rigRef = useRef<CameraRig>(initialRig())
   const visualsRef = useRef(new Map<string, NodeVisual>())
   const linkObjectsRef = useRef(new Map<string, Line>())
+  const yearVisualsRef = useRef<YearVisual[]>([])
+  const yearGroupRef = useRef<Group | null>(null)
+  const yearGeometryRef = useRef<PlaneGeometry | null>(null)
+  const yearSpacingRef = useRef(0)
+  const disposeYearMarksRef = useRef<(() => void) | null>(null)
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
   const maxDegreeRef = useRef(1)
   const resetObjectsRef = useRef<(() => void) | null>(null)
   const syncStylesRef = useRef<(() => void) | null>(null)
   const updateVisualsRef = useRef<(() => void) | null>(null)
-  const handlersRef = useRef({ onSelect, onTimelinePosition, onTraveled })
+  const handlersRef = useRef({ onSelect, onTraveled })
   const graph = useMemo(() => buildGraph(data), [data])
 
   useEffect(() => {
-    handlersRef.current = { onSelect, onTimelinePosition, onTraveled }
+    handlersRef.current = { onSelect, onTraveled }
   })
 
   useEffect(() => {
@@ -405,31 +449,36 @@ export function GraphCanvas({
     const orbit = engine.controls() as unknown as { enabled: boolean }
     orbit.enabled = false
 
-    const emitTime = () => {
-      const range = timeRangeRef.current
-      if (!range) {
-        return
-      }
-      const depth = Math.min(Math.max(-rig.depth / TIMELINE_DEPTH, 0), 1)
-      const span = range.max - range.min
-      const time = span > 0 ? range.min + depth * span : range.min
-      handlersRef.current.onTimelinePosition?.(time)
-    }
-
     const euler = new Euler()
     const projected = new Vector3()
-    const DEPTH_EASE = 0.16
+    // The reference follows the scrolled depth by 1/10 of the gap each frame;
+    // that trailing follow is what reads as inertia on a wheel.
+    const DEPTH_EASE = 0.1
+    const MOVE_EASE = 0.16
     const LOOK_EASE = 0.08
     const HOVER_EASE = 0.18
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let frozen = false
-    let lastEmit = Number.NaN
     let frame = 0
 
     const step = () => {
+      rig.momentum *= WHEEL_FRICTION
+      if (Math.abs(rig.momentum) > 0.02) {
+        const before = rig.depthTarget
+        rig.depthTarget = Math.min(
+          Math.max(before + rig.momentum, MIN_TARGET_Z),
+          MAX_TARGET_Z,
+        )
+        if (rig.depthTarget === before) {
+          rig.momentum = 0
+        }
+      } else {
+        rig.momentum = 0
+      }
       rig.depth += (rig.depthTarget - rig.depth) * DEPTH_EASE
-      rig.offset += (rig.offsetTarget - rig.offset) * DEPTH_EASE
-      rig.x += (rig.xTarget - rig.x) * DEPTH_EASE
-      rig.y += (rig.yTarget - rig.y) * DEPTH_EASE
+      rig.offset += (rig.offsetTarget - rig.offset) * MOVE_EASE
+      rig.x += (rig.xTarget - rig.x) * MOVE_EASE
+      rig.y += (rig.yTarget - rig.y) * MOVE_EASE
       rig.lookX += (rig.lookXTarget - rig.lookX) * LOOK_EASE
       rig.lookY += (rig.lookYTarget - rig.lookY) * LOOK_EASE
 
@@ -440,11 +489,6 @@ export function GraphCanvas({
 
       updateVisualsRef.current?.()
 
-      const rounded = Math.round(rig.depth * 2) / 2
-      if (rounded !== lastEmit) {
-        lastEmit = rounded
-        emitTime()
-      }
       frame = requestAnimationFrame(step)
     }
 
@@ -537,6 +581,48 @@ export function GraphCanvas({
         })
       }
 
+      // Year marks are scenery: one mark at a time, with a short gap before
+      // the next one fades in. The passed mark dims to a ghost while the
+      // camera flies through it. Scaling by the camera distance keeps the
+      // screen size stable while the proximity factor sells the approach.
+      const yearSpacing = yearSpacingRef.current
+      if (yearSpacing > 0) {
+        for (const visual of yearVisualsRef.current) {
+          const distance = cameraZ - visual.mark.z
+          const phase = (rig.depth - visual.mark.z) / yearSpacing
+          if (
+            distance <= 0 ||
+            phase <= YEAR_PASS_END ||
+            phase >= YEAR_ENTRY_START
+          ) {
+            visual.mesh.visible = false
+            continue
+          }
+          const entry =
+            1 - smoothstep(YEAR_ENTRY_END, YEAR_ENTRY_START, phase)
+          const ghost =
+            YEAR_GHOST_OPACITY +
+            (1 - YEAR_GHOST_OPACITY) *
+              smoothstep(YEAR_GHOST_END, YEAR_GHOST_START, phase)
+          const exit = smoothstep(YEAR_PASS_END, YEAR_EXIT_START, phase)
+          const opacity = YEAR_OPACITY * entry * ghost * exit
+          if (opacity < 0.002) {
+            visual.mesh.visible = false
+            continue
+          }
+          const proximity = 1 - Math.min(Math.max(phase / YEAR_GROW_START, 0), 1)
+          const surge =
+            1 +
+            YEAR_PASS_GROW *
+              (1 - smoothstep(YEAR_GROW_END, YEAR_GROW_START, phase))
+          const grow = reduceMotion ? 1 : (0.7 + 0.9 * proximity) * surge
+          const height = YEAR_LABEL_HEIGHT * (distance / START_OFFSET) * grow
+          visual.mesh.visible = true
+          visual.material.opacity = opacity
+          visual.mesh.scale.set(height * YEAR_ASPECT, height, 1)
+        }
+      }
+
       // Labels follow the current timeline position: the events closest to the
       // camera's time plane win, so scrolling re-annotates the scene. Hovered
       // nodes jump the queue, and overlapping labels stay hidden.
@@ -600,6 +686,7 @@ export function GraphCanvas({
       frozen = value
       if (value) {
         rig.depthTarget = rig.depth
+        rig.momentum = 0
       }
       element.classList.toggle('is-frozen', value)
     }
@@ -642,14 +729,18 @@ export function GraphCanvas({
       const scale =
         event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1
       const delta = event.deltaY * scale
+      const before = rig.depthTarget
       const next = Math.min(
-        Math.max(rig.depthTarget - delta * 1.5, MIN_TARGET_Z),
+        Math.max(before - delta * WHEEL_SPEED, MIN_TARGET_Z),
         MAX_TARGET_Z,
       )
-      if (next === rig.depthTarget) {
+      if (next === before) {
         return
       }
       rig.depthTarget = next
+      // The wheel adds distance now and a decaying impulse that carries the
+      // camera a little further after the last event.
+      rig.momentum += (next - before) * WHEEL_MOMENTUM
       handlersRef.current.onTraveled?.()
     }
 
@@ -663,6 +754,7 @@ export function GraphCanvas({
       controlsRef.current = {
         fit: () => {
           rig.depthTarget = -TIMELINE_DEPTH / 2
+          rig.momentum = 0
           rig.offsetTarget = TIMELINE_DEPTH * 0.55 + 500
           rig.xTarget = 0
           rig.yTarget = 0
@@ -719,6 +811,23 @@ export function GraphCanvas({
 
     const scene = engine.scene()
     scene.fog = new Fog(FOG_COLOR, 900, 3000)
+
+    const yearGroup = new Group()
+    scene.add(yearGroup)
+    yearGroupRef.current = yearGroup
+    const yearGeometry = new PlaneGeometry(1, 1)
+    yearGeometryRef.current = yearGeometry
+
+    const disposeYearMarks = () => {
+      for (const visual of yearVisualsRef.current) {
+        visual.material.map?.dispose()
+        visual.material.dispose()
+        yearGroup.remove(visual.mesh)
+      }
+      yearVisualsRef.current = []
+      yearSpacingRef.current = 0
+    }
+    disposeYearMarksRef.current = disposeYearMarks
 
     engine
       .backgroundColor('rgba(0, 0, 0, 0)')
@@ -813,6 +922,12 @@ export function GraphCanvas({
       starGeometry.dispose()
       starMaterial.dispose()
       resetObjects()
+      disposeYearMarks()
+      scene.remove(yearGroup)
+      yearGeometry.dispose()
+      yearGroupRef.current = null
+      yearGeometryRef.current = null
+      disposeYearMarksRef.current = null
       labelLayer.remove()
       linkMaterial.dispose()
       discTexture.dispose()
@@ -852,17 +967,43 @@ export function GraphCanvas({
     Object.assign(rigRef.current, initialRig())
     engine.camera().position.set(0, 0, START_OFFSET)
     engine.camera().quaternion.identity()
-    timeRangeRef.current =
-      graph.nodes.length > 0
-        ? { min: graph.timeMin, max: graph.timeMax }
-        : null
-
     maxDegreeRef.current = Math.max(graph.maxDegree, 1)
 
     engine.graphData(graph)
-    const range = timeRangeRef.current
-    if (range) {
-      handlersRef.current.onTimelinePosition?.(range.min)
+
+    disposeYearMarksRef.current?.()
+    const group = yearGroupRef.current
+    const geometry = yearGeometryRef.current
+    if (group && geometry && graph.nodes.length > 0) {
+      const marks = yearMarks(graph.timeMin, graph.timeMax, TIMELINE_DEPTH)
+      let spacing = Number.POSITIVE_INFINITY
+      for (let index = 1; index < marks.length; index += 1) {
+        spacing = Math.min(
+          spacing,
+          Math.abs(marks[index].z - marks[index - 1].z),
+        )
+      }
+      yearSpacingRef.current =
+        Number.isFinite(spacing) && spacing > 0
+          ? spacing
+          : TIMELINE_DEPTH / 4
+
+      for (const mark of marks) {
+        const material = new MeshBasicMaterial({
+          map: createYearTexture(mark.year),
+          transparent: true,
+          depthWrite: false,
+          depthTest: false,
+          opacity: 0,
+          fog: false,
+        })
+        const mesh = new Mesh(geometry, material)
+        mesh.position.set(0, YEAR_OFFSET_Y, mark.z)
+        mesh.renderOrder = -1
+        mesh.visible = false
+        group.add(mesh)
+        yearVisualsRef.current.push({ mark, mesh, material })
+      }
     }
   }, [graph])
 
@@ -953,6 +1094,53 @@ function createHaloTexture(): CanvasTexture {
     gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
     context.fillStyle = gradient
     context.fillRect(0, 0, size, size)
+  }
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.needsUpdate = true
+
+  return texture
+}
+
+/** Hermite interpolation with clamped edges, used for the year fade window. */
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
+
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * Year label texture: the number with short strokes on both sides, so the mark
+ * reads as a tick on the time axis rather than a floating watermark.
+ */
+function createYearTexture(year: number): CanvasTexture {
+  const width = 1024
+  const height = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (context) {
+    const text = String(year)
+    context.clearRect(0, 0, width, height)
+    context.font = '900 168px system-ui, "Segoe UI", Roboto, sans-serif'
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.fillStyle = '#faf9f5'
+    context.fillText(text, width / 2, height / 2)
+
+    const textWidth = context.measureText(text).width
+    const gap = 44
+    const left = Math.max(24, width / 2 - textWidth / 2 - gap)
+    const right = Math.min(width - 24, width / 2 + textWidth / 2 + gap)
+    context.strokeStyle = 'rgba(250, 249, 245, 0.6)'
+    context.lineWidth = 6
+    context.beginPath()
+    context.moveTo(24, height / 2)
+    context.lineTo(left, height / 2)
+    context.moveTo(right, height / 2)
+    context.lineTo(width - 24, height / 2)
+    context.stroke()
   }
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace

@@ -197,6 +197,7 @@ npm run e2e
 | [013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md) | Камера-риг и полый тоннель раскладки |
 | [014](e_brain/docs/decisions/014-connectivity-group-layout.md) | Групповая раскладка графа по компонентам связности |
 | [015](e_brain/docs/decisions/015-event-focus-window.md) | Фокус события: подпись-заголовок и двухфазное окно |
+| [016](e_brain/docs/decisions/016-inertial-timeline-scroll.md) | Инерционный скролл и темп таймлайна |
 
 ### Стек
 
@@ -295,6 +296,8 @@ cargo fmt --check
 | [012](e_brain/docs/decisions/012-graph-glow-disks-project-palette.md) | Граф как космос: glow-диски и палитра проекта |
 | [013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md) | Камера-риг и полый тоннель раскладки |
 | [014](e_brain/docs/decisions/014-connectivity-group-layout.md) | Групповая раскладка графа по компонентам связности |
+| [015](e_brain/docs/decisions/015-event-focus-window.md) | Фокус события: подпись-заголовок и двухфазное окно |
+| [016](e_brain/docs/decisions/016-inertial-timeline-scroll.md) | Инерционный скролл и темп таймлайна |
 
 ## Документация
 

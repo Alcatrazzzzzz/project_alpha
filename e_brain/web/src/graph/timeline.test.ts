@@ -6,7 +6,7 @@ import {
   formatRange,
   isInRange,
   timeDomain,
-  yearAt,
+  yearMarks,
   yearTicks,
 } from './timeline'
 
@@ -21,8 +21,6 @@ function node(id: string, occurredAt: string): GraphNode {
     tag: null,
   }
 }
-
-const day = 24 * 60 * 60 * 1000
 
 describe('timeDomain', () => {
   it('uses the store range when present', () => {
@@ -129,9 +127,45 @@ describe('labels', () => {
     expect(label).toContain('2026')
     expect(label).toContain('—')
   })
+})
 
-  it('uses UTC years for the watermark', () => {
-    expect(yearAt(Date.parse('2021-12-31T23:00:00Z'))).toBe(2021)
-    expect(yearAt(Date.parse('2021-12-31T23:00:00Z') + day)).toBe(2022)
+describe('year marks', () => {
+  it('places a mark in the middle of every full year', () => {
+    const marks = yearMarks(
+      Date.parse('2019-01-01T00:00:00Z'),
+      Date.parse('2021-01-01T00:00:00Z'),
+      1800,
+    )
+
+    expect(marks.map((mark) => mark.year)).toEqual([2019, 2020])
+    expect(marks[0].z).toBeLessThan(0)
+    expect(marks[1].z).toBeLessThan(marks[0].z)
+  })
+
+  it('keeps marks inside the depth axis', () => {
+    const marks = yearMarks(
+      Date.parse('2019-06-01T00:00:00Z'),
+      Date.parse('2026-09-01T00:00:00Z'),
+      1800,
+    )
+
+    expect(marks.length).toBeGreaterThan(1)
+    expect(marks.every((mark) => mark.z <= 0 && mark.z >= -1800)).toBe(true)
+  })
+
+  it('uses the visible slice of a partial year', () => {
+    const marks = yearMarks(
+      Date.parse('2021-02-01T00:00:00Z'),
+      Date.parse('2021-03-01T00:00:00Z'),
+      1800,
+    )
+
+    expect(marks.map((mark) => mark.year)).toEqual([2021])
+    expect(marks[0].z).toBe(-900)
+  })
+
+  it('returns nothing without a positive range', () => {
+    expect(yearMarks(0, 0, 1800)).toEqual([])
+    expect(yearMarks(10, 5, 1800)).toEqual([])
   })
 })

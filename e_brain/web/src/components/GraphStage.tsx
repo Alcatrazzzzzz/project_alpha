@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useGraph, useTags } from '../api/queries'
 import type { FocusAnchor, GraphControls } from '../graph/GraphCanvas'
-import { dimmedIds, filterGraph, timeDomain, yearAt } from '../graph/timeline'
+import { dimmedIds, filterGraph, timeDomain } from '../graph/timeline'
 import { CreateEventDialog } from './CreateEventDialog'
 import { DetailsPanel } from './DetailsPanel'
 import { EventFocusCard } from './EventFocusCard'
@@ -37,7 +37,6 @@ export function GraphStage() {
   const [hiddenTags, setHiddenTags] = useState<ReadonlySet<string>>(() => new Set())
   const [focus, setFocus] = useState<FocusSelection | null>(null)
   const [closing, setClosing] = useState(false)
-  const [viewTime, setViewTime] = useState<number | null>(null)
   const [traveled, setTraveled] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [createParent, setCreateParent] = useState<string | null>(null)
@@ -195,11 +194,6 @@ export function GraphStage() {
   return (
     <div className="memory-view">
       <main className="graph-stage">
-        {domain && (
-          <div className="graph-stage__watermark" aria-hidden="true">
-            {yearAt(viewTime ?? from)}
-          </div>
-        )}
         {visible && visible.nodes.length > 0 ? (
           <Suspense
             fallback={
@@ -214,7 +208,6 @@ export function GraphStage() {
               selectedId={selectedId}
               controlsRef={graphControls}
               onSelect={handleSelect}
-              onTimelinePosition={setViewTime}
               onTraveled={() => setTraveled(true)}
             />
           </Suspense>

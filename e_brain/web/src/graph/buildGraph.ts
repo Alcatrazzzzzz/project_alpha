@@ -7,8 +7,10 @@ export const UNTAGGED_COLOR = '#9c9c99'
 /**
  * World units between the oldest and the newest event on the timeline axis.
  * The whole history is laid out along z so scrolling can travel through it.
+ * Kept deep enough that crossing one year takes a few wheel scrolls, matching
+ * the pace of the reference timeline.
  */
-export const TIMELINE_DEPTH = 1800
+export const TIMELINE_DEPTH = 5400
 
 /**
  * Nodes sit at least `RING_MIN` away from the time axis, so the camera travels

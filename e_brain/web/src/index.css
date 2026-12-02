@@ -237,22 +237,6 @@ body {
   color: rgba(250, 249, 245, 0.68);
 }
 
-.graph-stage__watermark {
-  position: absolute;
-  z-index: 0;
-  display: grid;
-  inset: 0;
-  font-size: clamp(90px, 13vw, 200px);
-  font-weight: 900;
-  line-height: 1;
-  color: #faf9f5;
-  letter-spacing: 0.04em;
-  pointer-events: none;
-  user-select: none;
-  opacity: 0.035;
-  place-items: center;
-}
-
 /* Подсказка в духе SCROLL TO EXPLORE */
 .graph-stage__scroll-hint {
   position: absolute;
