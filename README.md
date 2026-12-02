@@ -1,102 +1,64 @@
-# LifeScheduler
+# project_alpha
 
 **English** | [Русский](README.ru.md)
 
-Personal planner for tasks, habits, and the calendar. Everything runs locally,
-including the voice assistant: speech recognition and command parsing happen
-inside the application — no cloud APIs, Ollama, or external servers.
+A personal, local-first system built from two independent services. The core is
+[`e_brain/`](e_brain/) — a local memory service that stores life events, computes
+embeddings, and serves hybrid search and graph visualization; over time it becomes the
+primary long-term store of information. [`life_scheduler/`](life_scheduler/) is a task,
+habit, and calendar planner that runs on its own and only synchronizes schedule changes
+into e_brain over Kafka.
 
-The `project_alpha` repository is multi-project. The sections below cover
-[`life_scheduler/`](life_scheduler/) first, then [`e_brain/`](e_brain/).
+Everything runs locally — no cloud APIs, Ollama, or external servers. The planner's
+voice assistant performs speech recognition and command parsing inside the application.
 
-- [`life_scheduler/`](life_scheduler/) — task tracker: .NET API + React, local
-  voice assistant. Running and configuration — in [`life_scheduler/README.md`](life_scheduler/README.md).
-- [`e_brain/`](e_brain/) — local memory service for LifeScheduler: Rust,
-  Axum + SQLx + SQLite + fastembed. Purpose and ADRs — in [`e_brain/README.md`](e_brain/README.md).
+Each service is self-contained — its own sources, tests, documentation, and scripts:
 
-## Features
+- [`e_brain/`](e_brain/) — the core memory service. Purpose and ADRs — in
+  [`e_brain/README.md`](e_brain/README.md).
+- [`life_scheduler/`](life_scheduler/) — the planner. Running and configuration — in
+  [`life_scheduler/README.md`](life_scheduler/README.md).
 
-- **Calendar.** Week grid by hours and month grid. Clicking a slot creates an entry
-  with the time already filled in; clicking a day creates an entry without time.
-- **Three entry types.** Event (not checked off), task (a single completion mark),
-  and habit (day-by-day marks, streaks, and misses).
-- **Recurrences.** Daily and weekly entries; `Date` is the first occurrence, the rest
-  are computed from it.
-- **Habits.** Streaks, habit stacking, heat map, sparklines, and weekly charts;
-  a dedicated progress page.
-- **History.** A background service moves past entries to the archive; they remain
-  in the calendar and are available in the history section with server-side filters.
-- **Attachments.** Files attached to an entry: presigned upload directly to storage
-  (S3 or local disk in dev), preview for images, PDF, and DOCX.
-- **Voice assistant.** Local Whisper.net (STT) and Phi-4-mini ONNX (NLU):
-  "mark the standup", "meeting with Anna tomorrow at 15:00", "call mom in an hour".
-  Only safe actions are supported — deleting and modifying data by voice is
-  not available.
+## Services
 
-## Stack
+| Service | Role | Stack |
+|---|---|---|
+| [`e_brain/`](e_brain/) | Core memory service: events, embeddings, hybrid search, graph UI | Rust, Axum 0.8, SQLx + SQLite, fastembed, Kafka |
+| [`life_scheduler/`](life_scheduler/) | Task, habit, and calendar planner with a local voice assistant | .NET 10 Minimal APIs, EF Core + SQLite, React 19, Whisper.net + ONNX |
 
-| Layer | Technologies |
-|---|---|
-| Backend | .NET 10, ASP.NET Core Minimal APIs, OpenAPI, ProblemDetails |
-| Data | SQLite + EF Core 10, migrations |
-| Frontend | React 19, TypeScript (strict, no `any`), Vite, TanStack Query |
-| Local AI | Whisper.net (whisper.cpp) for STT; ONNX Runtime GenAI + Phi-4-mini for NLU |
-| File storage | `IFileStorage`: local disk (`App_Data/attachments`) or S3 |
-| Tests | xUnit, Vitest, Playwright |
+## How the services connect
 
-## Architecture
+- **e_brain is the system of record.** `MemoryEvent` — a raw event of life — is the
+  single source of truth; embeddings and the FTS index are derived data. e_brain stores,
+  searches, and visualizes memory.
+- **life_scheduler is a producer.** It keeps schedules in its own SQLite database and
+  is decoupled from memory through Kafka: every change to a schedule is published to
+  `schedule.events`, and e_brain upserts it by `source + source_ref`.
+- **No shared database.** life_scheduler never opens `memory.db`, and deleting a
+  schedule is not applied to historical memory events.
+- **Acknowledgement.** After persisting an event, e_brain confirms it in
+  `schedule.sync`, and the planner entry receives a synchronization mark.
+- **Independent runtimes.** Each service starts and is tested on its own; the root
+  `scripts/dev.ps1` orchestrates both for convenience.
 
-The backend is built on **Vertical Slice Architecture**: the unit of structure is
-not a technical layer but a user scenario. Every feature lives in
-`src/LifeScheduler.Api/Features/{Feature}/` and owns its endpoints, request/response
-contracts, validation, and handler. Slices do not call each other; shared code goes
-to `Shared/` only when it truly does not belong to a single feature.
-See [`docs/architecture/vsa.md`](life_scheduler/docs/architecture/vsa.md) for details.
-
-The frontend mirrors this structure: `src/Web/src/features/{feature}/` with `api.ts`,
-`queries.ts`, and components; all server state flows through TanStack Query.
-
-### Key decisions (ADR)
-
-| # | Decision |
-|---|---|
-| [001](life_scheduler/docs/decisions/001-vertical-slices.md) | Vertical slices instead of Clean Architecture |
-| [002](life_scheduler/docs/decisions/002-design-system-claude.md) | Design system based on claude.com references |
-| [003](life_scheduler/docs/decisions/003-records-without-time.md) | Records without time |
-| [004](life_scheduler/docs/decisions/004-calendar-component.md) | Custom calendar instead of a library |
-| [005](life_scheduler/docs/decisions/005-theme-switching.md) | Theme switcher and smooth color transitions |
-| [006](life_scheduler/docs/decisions/006-recurring-events.md) | Recurring entries |
-| [007](life_scheduler/docs/decisions/007-attachments.md) | Attachments: SQLite + S3-compatible storage |
-| [008](life_scheduler/docs/decisions/008-entry-history.md) | History of past entries |
-| [009](life_scheduler/docs/decisions/009-attachment-preview.md) | Attachment preview on the frontend |
-| [010](life_scheduler/docs/decisions/010-schedule-prefetch-batching.md) | Monthly batches and background calendar prefetch |
-| [011](life_scheduler/docs/decisions/011-completion-tracking.md) | Entry types and completion marks |
-| [012](life_scheduler/docs/decisions/012-history-in-calendar-and-search.md) | History in the calendar and history filters |
-| [013](life_scheduler/docs/decisions/013-custom-date-time-select-fields.md) | Custom date, time, and select fields |
-| [014](life_scheduler/docs/decisions/014-atomic-habits.md) | Atomic Habits: streaks, stacking, and progress |
-| [015](life_scheduler/docs/decisions/015-voice-assistant-onnx.md) | Voice assistant NLU on ONNX Runtime GenAI |
-| [016](life_scheduler/docs/decisions/016-voice-assistant-latency.md) | Prefix cache and prompt diet |
-| [017](life_scheduler/docs/decisions/017-keyboard-shortcuts.md) | Keyboard shortcuts in the database |
-| [018](life_scheduler/docs/decisions/018-calendar-kind-filter.md) | Calendar filter by entry type |
-| [019](life_scheduler/docs/decisions/019-entry-icons.md) | Icons for events, tasks, and habits |
-| [020](life_scheduler/docs/decisions/020-kafka-schedule-publishing.md) | Publishing Schedule changes to Kafka |
-| [021](life_scheduler/docs/decisions/021-schedule-memory-sync-ack.md) | Marking an entry as synchronized with memory |
+Adding another client service later does not require touching e_brain's storage schema:
+it only needs to publish events to Kafka.
 
 ## Repository structure
 
 ```text
 project_alpha/
-├── life_scheduler/
+├── e_brain/                     # core memory service
+│   ├── src/                     # Rust: features/, shared/, kafka/
+│   ├── migrations/              # SQLx migrations
+│   ├── web/                     # React frontend: graph, timeline, panels
+│   └── docs/                    # ADRs
+├── life_scheduler/              # planner service
 │   ├── src/LifeScheduler.Api/   # .NET API: Features/, Shared/
 │   ├── src/Web/                 # React frontend
 │   ├── tests/                   # xUnit tests
 │   ├── scripts/                 # dev.ps1 / dev.sh
 │   └── docs/                    # ADRs, architecture, design references
-├── e_brain/
-│   ├── src/                     # Rust: features/, shared/, kafka/
-│   ├── migrations/              # SQLx migrations
-│   ├── web/                     # React frontend: graph, timeline, panels
-│   └── docs/                    # ADRs
 ├── compose.yaml                 # Kafka (KRaft) + creation of the schedule.events and schedule.sync topics
 ├── scripts/                     # dev.ps1: starts both projects
 └── docs/sessions/               # development session logs
@@ -122,81 +84,45 @@ disables the e_brain UI (API only), `-CheckOnly` goes to both scripts, and the
 e_brain address is changed via `-EBrainBindAddr`. The e_brain UI runs at
 `http://localhost:5174`.
 
-## life_scheduler API
+## e_brain — core memory service
 
-Main routes:
+The central service of the repository: memory lives here, other services feed it, and
+the UI reads it. It is a separate process, not part of the .NET API: .NET publishes
+changes to Kafka, and there is no direct access to `memory.db`.
 
-| Method | Route | Purpose |
-|---|---|---|
-| `POST` | `/api/schedules` | create an entry |
-| `GET` | `/api/schedules?from&to` | entries in a range: active, archived, and habit marks |
-| `GET` | `/api/schedules/{id}` | a single entry |
-| `PUT` | `/api/schedules/{id}` | update an entry |
-| `DELETE` | `/api/schedules/{id}` | delete an entry |
-| `POST`/`DELETE` | `/api/schedules/{id}/completion` | mark / unmark completion |
-| `GET` | `/api/schedules/history` | history with filters |
-| `GET` | `/api/habits` | habits with statistics |
-| `POST` | `/api/schedules/{id}/attachments` | request an attachment upload |
-| `POST` | `/api/schedules/{id}/attachments/{attachmentId}/confirm` | confirm the upload |
-| `GET` | `/api/schedules/{id}/attachments/{attachmentId}/download` | download an attachment |
-| `DELETE` | `/api/schedules/{id}/attachments/{attachmentId}` | delete an attachment |
-| `PUT`/`GET` | `/api/storage/uploads/{attachmentId}`, `/api/storage/download/{attachmentId}` | local storage in dev |
-| `POST` | `/api/assistant/command` | voice command: JSON text or audio |
+### Features
 
-OpenAPI is available in development mode.
-
-## life_scheduler quick start
-
-You need the .NET 10 SDK, Node.js 20+, and Windows 10/11 x64. The local AI models
-(about 5.5 GB) are not included in the repository — download them following the
-instructions in [`life_scheduler/README.md`](life_scheduler/README.md).
-
-```bash
-cd life_scheduler
-
-dotnet tool restore
-dotnet ef database update --project src/LifeScheduler.Api
-scripts/dev.ps1
-```
-
-The API comes up at `http://localhost:5148`, the frontend at `http://localhost:5173`.
-To work on the UI without the models: `scripts/dev.ps1 -NoLocalAi`.
-
-## life_scheduler tests
-
-```bash
-cd life_scheduler
-dotnet build --no-restore
-dotnet test
-dotnet format --verify-no-changes
-
-cd src/Web
-npm install
-npm run typecheck
-npm run test -- --run
-npm run e2e
-```
-
-Tests do not load AI models: the test factory sets `LocalAi:Enabled=false`
-and voice dependencies are replaced with fakes.
-
-## e_brain
-
-A local memory service for LifeScheduler: it stores `MemoryEvent` (raw life events),
-computes embeddings locally, and serves hybrid search. It is a separate process,
-not part of the .NET API: .NET publishes changes to Kafka and there is no direct
-access to `memory.db`. Memory visualization is a separate `web/` frontend (React 19
-+ TypeScript; a dark cosmic graph tunnel along the time axis with connectivity-based
-node grouping, a year label read directly from the axis, range and tag filters,
-a two-phase event window, and event creation). The second mode is a flat map grouped
-by year or tag: organic regions with large curves, pan and zoom, shared filters, and
-an event card.
+- **Memory events.** `MemoryEvent` — raw life events — is the single source of truth;
+  embeddings and FTS are derived data.
+- **Local AI.** Embeddings via fastembed-rs with the `multilingual-e5-small` model
+  (384 `f32`), computed locally without cloud APIs.
+- **Hybrid search.** FTS5 plus cosine over embeddings for `/search`.
+- **Schedule sync.** Consumes schedule changes from Kafka, upserts by
+  `source + source_ref`, and acknowledges them in `schedule.sync`.
+- **Tags.** At most one tag per event — a category with a color for the graph and the
+  legend; presets `Task`, `Event`, `Habit` plus custom tags.
+- **Graph.** child-parent links (a DAG without cycles), a whole-graph endpoint, and a
+  per-event surroundings endpoint.
+- **Web UI.** A dark cosmic graph tunnel along the time axis with connectivity-based
+  node grouping, a year label read directly from the axis, range and tag filters, a
+  two-phase event window, and event creation. The second mode is a flat map grouped by
+  year or tag: organic regions with large curves, pan and zoom, shared filters, and an
+  event card.
 
 ### Key decisions (ADR)
 
 | # | Decision |
 |---|---|
-| [008](e_brain/docs/decisions/008-web-ui-graph-timeline.md) | Web UI: graph timeline |
+| [001](e_brain/docs/decisions/001-separate-rust-memory-service.md) | Separate Rust memory service |
+| [002](e_brain/docs/decisions/002-event-storage-schema.md) | Event and vector storage schema |
+| [003](e_brain/docs/decisions/003-best-effort-embeddings.md) | Best-effort embeddings |
+| [004](e_brain/docs/decisions/004-kafka-schedule-events.md) | Receiving Schedule events from Kafka |
+| [005](e_brain/docs/decisions/005-hybrid-memory-search.md) | Hybrid memory search |
+| [006](e_brain/docs/decisions/006-schedule-sync-acknowledgements.md) | Acknowledging Schedule persistence in Kafka |
+| [007](e_brain/docs/decisions/007-memory-event-graph-links.md) | Child-parent links between memory events |
+| [008](e_brain/docs/decisions/008-web-ui-graph-timeline.md) | e_brain web UI: graph timeline |
+| [009](e_brain/docs/decisions/009-memory-event-tags.md) | Event tags as memory categories |
+| [010](e_brain/docs/decisions/010-whole-memory-graph-api.md) | Reading the whole memory graph |
 | [011](e_brain/docs/decisions/011-timeline-depth-navigation.md) | Graph navigation along the time axis |
 | [012](e_brain/docs/decisions/012-graph-glow-disks-project-palette.md) | Graph as space: glow disks and the project palette |
 | [013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md) | Camera rig and hollow tube layout |
@@ -285,31 +211,144 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
+## life_scheduler — planner service
+
+A task, habit, and calendar planner (.NET 10 Minimal API + React 19) with a local voice
+assistant. It runs independently of e_brain; synchronization with memory goes over Kafka
+and is described in [How the services connect](#how-the-services-connect). Running and
+configuration — in [`life_scheduler/README.md`](life_scheduler/README.md).
+
+### Features
+
+- **Calendar.** Week grid by hours and month grid. Clicking a slot creates an entry
+  with the time already filled in; clicking a day creates an entry without time.
+- **Three entry types.** Event (not checked off), task (a single completion mark),
+  and habit (day-by-day marks, streaks, and misses).
+- **Recurrences.** Daily and weekly entries; `Date` is the first occurrence, the rest
+  are computed from it.
+- **Habits.** Streaks, habit stacking, heat map, sparklines, and weekly charts;
+  a dedicated progress page.
+- **History.** A background service moves past entries to the archive; they remain
+  in the calendar and are available in the history section with server-side filters.
+- **Attachments.** Files attached to an entry: presigned upload directly to storage
+  (S3 or local disk in dev), preview for images, PDF, and DOCX.
+- **Voice assistant.** Local Whisper.net (STT) and Phi-4-mini ONNX (NLU):
+  "mark the standup", "meeting with Anna tomorrow at 15:00", "call mom in an hour".
+  Only safe actions are supported — deleting and modifying data by voice is
+  not available.
+
+### Stack
+
+| Layer | Technologies |
+|---|---|
+| Backend | .NET 10, ASP.NET Core Minimal APIs, OpenAPI, ProblemDetails |
+| Data | SQLite + EF Core 10, migrations |
+| Frontend | React 19, TypeScript (strict, no `any`), Vite, TanStack Query |
+| Local AI | Whisper.net (whisper.cpp) for STT; ONNX Runtime GenAI + Phi-4-mini for NLU |
+| File storage | `IFileStorage`: local disk (`App_Data/attachments`) or S3 |
+| Tests | xUnit, Vitest, Playwright |
+
+### Architecture
+
+The backend is built on **Vertical Slice Architecture**: the unit of structure is
+not a technical layer but a user scenario. Every feature lives in
+`src/LifeScheduler.Api/Features/{Feature}/` and owns its endpoints, request/response
+contracts, validation, and handler. Slices do not call each other; shared code goes
+to `Shared/` only when it truly does not belong to a single feature.
+See [`docs/architecture/vsa.md`](life_scheduler/docs/architecture/vsa.md) for details.
+
+The frontend mirrors this structure: `src/Web/src/features/{feature}/` with `api.ts`,
+`queries.ts`, and components; all server state flows through TanStack Query.
+
 ### Key decisions (ADR)
 
 | # | Decision |
 |---|---|
-| [001](e_brain/docs/decisions/001-separate-rust-memory-service.md) | Separate Rust memory service |
-| [002](e_brain/docs/decisions/002-event-storage-schema.md) | Event and vector storage schema |
-| [003](e_brain/docs/decisions/003-best-effort-embeddings.md) | Best-effort embeddings |
-| [004](e_brain/docs/decisions/004-kafka-schedule-events.md) | Receiving Schedule events from Kafka |
-| [005](e_brain/docs/decisions/005-hybrid-memory-search.md) | Hybrid memory search |
-| [006](e_brain/docs/decisions/006-schedule-sync-acknowledgements.md) | Acknowledging Schedule persistence in Kafka |
-| [007](e_brain/docs/decisions/007-memory-event-graph-links.md) | Child-parent links between memory events |
-| [008](e_brain/docs/decisions/008-web-ui-graph-timeline.md) | e_brain web UI: graph timeline |
-| [009](e_brain/docs/decisions/009-memory-event-tags.md) | Event tags as memory categories |
-| [010](e_brain/docs/decisions/010-whole-memory-graph-api.md) | Reading the whole memory graph |
-| [011](e_brain/docs/decisions/011-timeline-depth-navigation.md) | Graph navigation along the time axis |
-| [012](e_brain/docs/decisions/012-graph-glow-disks-project-palette.md) | Graph as space: glow disks and the project palette |
-| [013](e_brain/docs/decisions/013-camera-rig-hollow-tube-layout.md) | Camera rig and hollow tube layout |
-| [014](e_brain/docs/decisions/014-connectivity-group-layout.md) | Graph grouping by connectivity components |
-| [015](e_brain/docs/decisions/015-event-focus-window.md) | Event focus: title label and two-phase window |
-| [016](e_brain/docs/decisions/016-inertial-timeline-scroll.md) | Inertial scrolling and timeline pacing |
-| [017](e_brain/docs/decisions/017-axis-derived-year-label.md) | Year label derived from the day-linear time axis |
-| [018](e_brain/docs/decisions/018-flat-grouped-graph-mode.md) | Flat memory map with grouped regions |
+| [001](life_scheduler/docs/decisions/001-vertical-slices.md) | Vertical slices instead of Clean Architecture |
+| [002](life_scheduler/docs/decisions/002-design-system-claude.md) | Design system based on claude.com references |
+| [003](life_scheduler/docs/decisions/003-records-without-time.md) | Records without time |
+| [004](life_scheduler/docs/decisions/004-calendar-component.md) | Custom calendar instead of a library |
+| [005](life_scheduler/docs/decisions/005-theme-switching.md) | Theme switcher and smooth color transitions |
+| [006](life_scheduler/docs/decisions/006-recurring-events.md) | Recurring entries |
+| [007](life_scheduler/docs/decisions/007-attachments.md) | Attachments: SQLite + S3-compatible storage |
+| [008](life_scheduler/docs/decisions/008-entry-history.md) | History of past entries |
+| [009](life_scheduler/docs/decisions/009-attachment-preview.md) | Attachment preview on the frontend |
+| [010](life_scheduler/docs/decisions/010-schedule-prefetch-batching.md) | Monthly batches and background calendar prefetch |
+| [011](life_scheduler/docs/decisions/011-completion-tracking.md) | Entry types and completion marks |
+| [012](life_scheduler/docs/decisions/012-history-in-calendar-and-search.md) | History in the calendar and history filters |
+| [013](life_scheduler/docs/decisions/013-custom-date-time-select-fields.md) | Custom date, time, and select fields |
+| [014](life_scheduler/docs/decisions/014-atomic-habits.md) | Atomic Habits: streaks, stacking, and progress |
+| [015](life_scheduler/docs/decisions/015-voice-assistant-onnx.md) | Voice assistant NLU on ONNX Runtime GenAI |
+| [016](life_scheduler/docs/decisions/016-voice-assistant-latency.md) | Prefix cache and prompt diet |
+| [017](life_scheduler/docs/decisions/017-keyboard-shortcuts.md) | Keyboard shortcuts in the database |
+| [018](life_scheduler/docs/decisions/018-calendar-kind-filter.md) | Calendar filter by entry type |
+| [019](life_scheduler/docs/decisions/019-entry-icons.md) | Icons for events, tasks, and habits |
+| [020](life_scheduler/docs/decisions/020-kafka-schedule-publishing.md) | Publishing Schedule changes to Kafka |
+| [021](life_scheduler/docs/decisions/021-schedule-memory-sync-ack.md) | Marking an entry as synchronized with memory |
+
+### API
+
+Main routes:
+
+| Method | Route | Purpose |
+|---|---|---|
+| `POST` | `/api/schedules` | create an entry |
+| `GET` | `/api/schedules?from&to` | entries in a range: active, archived, and habit marks |
+| `GET` | `/api/schedules/{id}` | a single entry |
+| `PUT` | `/api/schedules/{id}` | update an entry |
+| `DELETE` | `/api/schedules/{id}` | delete an entry |
+| `POST`/`DELETE` | `/api/schedules/{id}/completion` | mark / unmark completion |
+| `GET` | `/api/schedules/history` | history with filters |
+| `GET` | `/api/habits` | habits with statistics |
+| `POST` | `/api/schedules/{id}/attachments` | request an attachment upload |
+| `POST` | `/api/schedules/{id}/attachments/{attachmentId}/confirm` | confirm the upload |
+| `GET` | `/api/schedules/{id}/attachments/{attachmentId}/download` | download an attachment |
+| `DELETE` | `/api/schedules/{id}/attachments/{attachmentId}` | delete an attachment |
+| `PUT`/`GET` | `/api/storage/uploads/{attachmentId}`, `/api/storage/download/{attachmentId}` | local storage in dev |
+| `POST` | `/api/assistant/command` | voice command: JSON text or audio |
+
+OpenAPI is available in development mode.
+
+### Quick start
+
+You need the .NET 10 SDK, Node.js 20+, and Windows 10/11 x64. The local AI models
+(about 5.5 GB) are not included in the repository — download them following the
+instructions in [`life_scheduler/README.md`](life_scheduler/README.md).
+
+```bash
+cd life_scheduler
+
+dotnet tool restore
+dotnet ef database update --project src/LifeScheduler.Api
+scripts/dev.ps1
+```
+
+The API comes up at `http://localhost:5148`, the frontend at `http://localhost:5173`.
+To work on the UI without the models: `scripts/dev.ps1 -NoLocalAi`.
+
+### Tests
+
+```bash
+cd life_scheduler
+dotnet build --no-restore
+dotnet test
+dotnet format --verify-no-changes
+
+cd src/Web
+npm install
+npm run typecheck
+npm run test -- --run
+npm run e2e
+```
+
+Tests do not load AI models: the test factory sets `LocalAi:Enabled=false`
+and voice dependencies are replaced with fakes.
 
 ## Documentation
 
+- [`e_brain/README.md`](e_brain/README.md) — purpose of the core service and ADR links.
+- [`e_brain/CLAUDE.md`](e_brain/CLAUDE.md) — project conventions.
+- [`e_brain/docs/decisions/`](e_brain/docs/decisions/) — e_brain ADRs.
 - [`life_scheduler/README.md`](life_scheduler/README.md) — running, models, settings,
   voice commands, troubleshooting.
 - [`life_scheduler/CLAUDE.md`](life_scheduler/CLAUDE.md) — project conventions and
@@ -319,12 +358,9 @@ cargo fmt --check
   Atomic Habits concepts.
 - [`life_scheduler/docs/design-refs/DESIGN.md`](life_scheduler/docs/design-refs/DESIGN.md) —
   design system: palette, typography, spacing.
-- [`e_brain/README.md`](e_brain/README.md) — service purpose and ADR links.
-- [`e_brain/CLAUDE.md`](e_brain/CLAUDE.md) — project conventions.
-- [`e_brain/docs/decisions/`](e_brain/docs/decisions/) — e_brain ADRs.
 
 ## Privacy
 
-Both projects run locally. life_scheduler does not call external LLM/STT services,
-and e_brain computes embeddings with fastembed without using cloud APIs. Downloading
-models from Hugging Face is a one-time setup step, not a runtime dependency.
+Both services run locally. e_brain computes embeddings with fastembed and does not use
+cloud APIs; life_scheduler does not call external LLM/STT services. Downloading models
+from Hugging Face is a one-time setup step, not a runtime dependency.

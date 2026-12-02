@@ -133,9 +133,10 @@ description: По команде /adr оформляет работу текущ
 В каждой из двух версий:
 
 - Найди раздел выбранного проекта:
-  - `life_scheduler` — блок про life_scheduler и его таблицу решений
-    (`### Key decisions (ADR)` в `README.md`, `### Ключевые решения (ADR)` в `README.ru.md`);
-  - `e_brain` — раздел `## e_brain` и его таблицу решений в той же нотации.
+  - `life_scheduler` — раздел `## life_scheduler — сервис-планировщик`
+    (`## life_scheduler — planner service` в `README.md`) и его таблицу решений;
+  - `e_brain` — раздел `## e_brain — основной сервис памяти`
+    (`## e_brain — core memory service` в `README.md`) и его таблицу решений.
 - Добавь новый ADR в таблицу решений выбранного проекта со ссылкой
   `<project>/docs/decisions/<NNN>-<slug>.md`.
 - Если решение меняет стек, структуру или запуск — обнови соответствующие строки
