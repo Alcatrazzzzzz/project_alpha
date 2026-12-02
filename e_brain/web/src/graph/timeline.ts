@@ -95,43 +95,36 @@ export function yearTicks(min: number, max: number, maxTicks = 10): number[] {
   return ticks
 }
 
-/** A year label placed on the timeline depth axis. */
-export interface YearMark {
-  year: number
-  /** World z of the mark, using the same mapping as the graph nodes. */
-  z: number
-}
-
 /**
- * Places one mark per labeled year on the depth axis.
+ * Maps a moment to its coordinate on the timeline depth axis.
  *
- * Every mark is anchored at the *start* of its year (January 1, clamped to the
- * range), so the plane between two marks is exactly one calendar year of
- * events. This keeps the marks aligned with the graph nodes' z coordinate and
- * with the year ticks of [`TimelineScrubber`]. Long histories are thinned with
- * [`yearTicks`].
+ * The axis is linear in days: `min` sits at `z = 0` and `max` at `z = -depth`.
+ * Graph nodes and the year label both use this single mapping, so events, year
+ * boundaries and the label can never drift apart.
  */
-export function yearMarks(
+export function timeToZ(
+  time: number,
   min: number,
   max: number,
   depth: number,
-  maxMarks = 12,
-): YearMark[] {
-  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min || depth <= 0) {
-    return []
-  }
-  const span = max - min
-  const marks: YearMark[] = []
-  for (const year of yearTicks(min, max, maxMarks)) {
-    const boundary = Date.UTC(year, 0, 1)
-    if (boundary >= max) {
-      continue
-    }
-    const anchor = Math.max(boundary, min)
-    marks.push({ year, z: anchor <= min ? 0 : -((anchor - min) / span) * depth })
-  }
+): number {
+  const span = Math.max(max - min, 1)
+  const ratio = Math.min(Math.max((time - min) / span, 0), 1)
 
-  return marks
+  return ratio <= 0 ? 0 : -ratio * depth
+}
+
+/** Reads the moment at a depth-axis coordinate; inverse of [`timeToZ`]. */
+export function zToTime(
+  z: number,
+  min: number,
+  max: number,
+  depth: number,
+): number {
+  const span = Math.max(max - min, 1)
+  const ratio = Math.min(Math.max(-z / Math.max(depth, 1), 0), 1)
+
+  return min + ratio * span
 }
 
 /** Human-readable range label such as `Jan 2019 — Sep 2026`. */

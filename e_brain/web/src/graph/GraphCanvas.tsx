@@ -14,9 +14,6 @@ import {
   Fog,
   Group,
   Line,
-  Mesh,
-  MeshBasicMaterial,
-  PlaneGeometry,
   Points,
   PointsMaterial,
   ShaderMaterial,
@@ -34,8 +31,8 @@ import {
   type SimNode,
 } from './buildGraph'
 import { mixHex } from './palette'
-import { yearMarks } from './timeline'
-import type { TimeDomain, YearMark } from './timeline'
+import { timeToZ, zToTime } from './timeline'
+import type { TimeDomain } from './timeline'
 
 type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
 
@@ -63,29 +60,20 @@ const WHEEL_FRICTION = 0.9
 
 /** Year marks sit slightly below the axis, like the reference timeline. */
 const YEAR_OFFSET_Y = -60
-/** World height of a mark at the default camera distance. */
-const YEAR_LABEL_HEIGHT = 180
+/** World height of the year billboard, before perspective. */
+const YEAR_LABEL_HEIGHT = 220
 /** Width-to-height ratio shared by every year texture. */
 const YEAR_ASPECT = 4
-/** Peak opacity of the year mark; it is scenery, not a headline. */
-const YEAR_OPACITY = 0.16
+/** Opacity of the year billboard. */
+const YEAR_OPACITY = 0.42
+/** Share of a year over which the year label crossfades at a boundary. */
+const YEAR_CROSSFADE = 0.1
 /**
- * Marks live on their January 1 plane. A mark fades in when it is this far
- * ahead and lingers for a short fly-through after the plane crosses it, then
- * hides. Consecutive windows leave a small gap, so only one is ever on screen.
+ * The label dissolves as it gets closer to the camera: full opacity while it is
+ * at or beyond this share of the focus distance, gone below the near share.
  */
-const YEAR_ENTRY_START = 0.7
-const YEAR_ENTRY_END = 0.35
-const YEAR_EXIT_START = -0.1
-const YEAR_PASS_END = -0.25
-/** An approaching label grows from this share of its size to full at the plane. */
-const YEAR_GROW_START = 0.5
-const YEAR_GROW_MIN = 0.7
-const YEAR_GROW_MAX = 1.2
-/** Average Gregorian year, used to convert depth units back into time. */
-const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
-/** Upper bound on label textures; longer histories thin the marks. */
-const YEAR_MARK_LIMIT = 60
+const YEAR_FADE_FAR = 0.95
+const YEAR_FADE_NEAR = 0.4
 
 /** World size of a hub node; leaf nodes scale down from here. */
 const NODE_SIZE = 18
@@ -199,13 +187,6 @@ interface NodeVisual {
   labelHeight: number
 }
 
-/** A year label mesh plus its place on the depth axis. */
-interface YearVisual {
-  mark: YearMark
-  mesh: Mesh
-  material: MeshBasicMaterial
-}
-
 interface GraphCanvasProps {
   data: GraphResponse
   /**
@@ -269,11 +250,10 @@ export function GraphCanvas({
   const rigRef = useRef<CameraRig>(initialRig())
   const visualsRef = useRef(new Map<string, NodeVisual>())
   const linkObjectsRef = useRef(new Map<string, Line>())
-  const yearVisualsRef = useRef<YearVisual[]>([])
-  const yearGroupRef = useRef<Group | null>(null)
-  const yearGeometryRef = useRef<PlaneGeometry | null>(null)
-  const yearSpacingRef = useRef(0)
-  const disposeYearMarksRef = useRef<(() => void) | null>(null)
+  const yearSpriteRef = useRef<Sprite | null>(null)
+  const yearIncomingSpriteRef = useRef<Sprite | null>(null)
+  const yearTexturesRef = useRef(new Map<number, CanvasTexture>())
+  const timeDomainRef = useRef<TimeDomain | null>(null)
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
   const maxDegreeRef = useRef(1)
   const resetObjectsRef = useRef<(() => void) | null>(null)
@@ -301,7 +281,55 @@ export function GraphCanvas({
     const haloTexture = createHaloTexture()
     const visuals = visualsRef.current
     const linkObjects = linkObjectsRef.current
+    const yearTextures = yearTexturesRef.current
     const rig = rigRef.current
+
+    const prefersReducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches
+    // Sign of the latest depth travel: negative is forward in time. Kept while
+    // the camera is idle so a crossfade begun mid-window does not snap back.
+    let lastDepth = rig.depth
+    let lastDirection = 0
+
+    const placeYearLabel = (
+      sprite: Sprite,
+      year: number,
+      domain: TimeDomain,
+      factor: number,
+    ) => {
+      const labelZ = timeToZ(
+        Date.UTC(year, 0, 1),
+        domain.min,
+        domain.max,
+        TIMELINE_DEPTH,
+      )
+      const distance = rig.depth + rig.offset - labelZ
+      const relative = distance / Math.max(rig.offset, 1)
+      // Dissolve on approach: the nearer the label to the camera, the fainter.
+      const proximity =
+        distance <= 0
+          ? 0
+          : smoothstep(YEAR_FADE_NEAR, YEAR_FADE_FAR, relative)
+      const opacity = YEAR_OPACITY * factor * proximity
+      if (opacity < 0.002) {
+        sprite.visible = false
+        return
+      }
+      let texture = yearTextures.get(year)
+      if (!texture) {
+        texture = createYearTexture(year)
+        yearTextures.set(year, texture)
+      }
+      const material = sprite.material
+      if (material.map !== texture) {
+        material.map = texture
+        material.needsUpdate = true
+      }
+      material.opacity = opacity
+      sprite.position.set(0, YEAR_OFFSET_Y, labelZ)
+      sprite.visible = true
+    }
 
     const labelLayer = document.createElement('div')
     labelLayer.className = 'graph-labels'
@@ -467,7 +495,6 @@ export function GraphCanvas({
     const MOVE_EASE = 0.16
     const LOOK_EASE = 0.08
     const HOVER_EASE = 0.18
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let frozen = false
     let frame = 0
 
@@ -591,42 +618,81 @@ export function GraphCanvas({
         })
       }
 
-      // Year labels sit on their January 1 plane in the scene. A mark fades in
-      // while it is ahead, grows as the camera approaches, and then flies past
-      // for a short while after the plane crosses it before it is hidden.
-      // Windows of neighbouring marks do not overlap, so only one is on screen.
-      const yearSpacing = yearSpacingRef.current
-      if (yearSpacing > 0) {
-        for (const visual of yearVisualsRef.current) {
-          const distance = cameraZ - visual.mark.z
-          const phase = (rig.depth - visual.mark.z) / yearSpacing
-          if (
-            distance <= 0 ||
-            phase <= YEAR_PASS_END ||
-            phase >= YEAR_ENTRY_START
-          ) {
-            visual.mesh.visible = false
-            continue
-          }
+      // The year label is read straight off the timeline axis at the focus
+      // plane and drawn on that year's January 1. Near the next boundary the
+      // crossed year fades out while the coming one fades in on its own plane
+      // in the distance. Only opacity animates, and reduced motion gets a hard
+      // swap instead.
+      const yearDomain = timeDomainRef.current
+      const currentLabel = yearSpriteRef.current
+      const incomingLabel = yearIncomingSpriteRef.current
 
-          const entry =
-            1 - smoothstep(YEAR_ENTRY_END, YEAR_ENTRY_START, phase)
-          const exit = smoothstep(YEAR_PASS_END, YEAR_EXIT_START, phase)
-          const opacity = YEAR_OPACITY * entry * exit
-          if (opacity < 0.002) {
-            visual.mesh.visible = false
-            continue
-          }
+      const depthDelta = rig.depth - lastDepth
+      if (Math.abs(depthDelta) > 1e-4) {
+        lastDirection = Math.sign(depthDelta)
+      }
+      lastDepth = rig.depth
 
-          const proximity =
-            1 - Math.min(Math.max(phase / YEAR_GROW_START, 0), 1)
-          const grow = reduceMotion
-            ? 1
-            : YEAR_GROW_MIN + (YEAR_GROW_MAX - YEAR_GROW_MIN) * proximity
-          const height = YEAR_LABEL_HEIGHT * (distance / START_OFFSET) * grow
-          visual.mesh.visible = true
-          visual.material.opacity = opacity
-          visual.mesh.scale.set(height * YEAR_ASPECT, height, 1)
+      if (
+        yearDomain &&
+        yearDomain.max > yearDomain.min &&
+        currentLabel &&
+        incomingLabel
+      ) {
+        const moment = zToTime(
+          rig.depth,
+          yearDomain.min,
+          yearDomain.max,
+          TIMELINE_DEPTH,
+        )
+        const year = new Date(moment).getUTCFullYear()
+        const yearStart = Date.UTC(year, 0, 1)
+        const nextStart = Date.UTC(year + 1, 0, 1)
+        const yearLength = Math.max(nextStart - yearStart, 1)
+        const throughYear = Math.min(
+          Math.max((moment - yearStart) / yearLength, 0),
+          1,
+        )
+        const firstYear = new Date(yearDomain.min).getUTCFullYear()
+        const lastYear = new Date(yearDomain.max).getUTCFullYear()
+
+        let cross = 0
+        let neighbour = year
+        if (!prefersReducedMotion) {
+          if (lastDirection < 0 && year + 1 <= lastYear) {
+            // Traveling forward: fade 2024 out, 2025 in, just before Jan 1.
+            const progress = Math.min(
+              Math.max(
+                (throughYear - (1 - YEAR_CROSSFADE)) / YEAR_CROSSFADE,
+                0,
+              ),
+              1,
+            )
+            cross = progress * progress * (3 - 2 * progress)
+            neighbour = year + 1
+          } else if (lastDirection > 0 && year - 1 >= firstYear) {
+            // Traveling back: the same crossfade into the previous year.
+            const progress = Math.min(
+              Math.max((YEAR_CROSSFADE - throughYear) / YEAR_CROSSFADE, 0),
+              1,
+            )
+            cross = progress * progress * (3 - 2 * progress)
+            neighbour = year - 1
+          }
+        }
+
+        placeYearLabel(currentLabel, year, yearDomain, 1 - cross)
+        if (cross > 0.001) {
+          placeYearLabel(incomingLabel, neighbour, yearDomain, cross)
+        } else {
+          incomingLabel.visible = false
+        }
+      } else {
+        if (currentLabel) {
+          currentLabel.visible = false
+        }
+        if (incomingLabel) {
+          incomingLabel.visible = false
         }
       }
 
@@ -819,22 +885,29 @@ export function GraphCanvas({
     const scene = engine.scene()
     scene.fog = new Fog(FOG_COLOR, 900, 3000)
 
-    const yearGroup = new Group()
-    scene.add(yearGroup)
-    yearGroupRef.current = yearGroup
-    const yearGeometry = new PlaneGeometry(1, 1)
-    yearGeometryRef.current = yearGeometry
+    // Two year billboards: the current year and the one fading in at the next
+    // boundary. Text and z are recomputed each frame from the timeline axis;
+    // textures are cached per year.
+    const makeYearSprite = () => {
+      const material = new SpriteMaterial({
+        transparent: true,
+        opacity: YEAR_OPACITY,
+        depthWrite: false,
+        depthTest: true,
+        fog: true,
+      })
+      const sprite = new Sprite(material)
+      sprite.scale.set(YEAR_LABEL_HEIGHT * YEAR_ASPECT, YEAR_LABEL_HEIGHT, 1)
+      sprite.renderOrder = 0
+      sprite.visible = false
+      scene.add(sprite)
 
-    const disposeYearMarks = () => {
-      for (const visual of yearVisualsRef.current) {
-        visual.material.map?.dispose()
-        visual.material.dispose()
-        yearGroup.remove(visual.mesh)
-      }
-      yearVisualsRef.current = []
-      yearSpacingRef.current = 0
+      return sprite
     }
-    disposeYearMarksRef.current = disposeYearMarks
+    const yearCurrent = makeYearSprite()
+    const yearIncoming = makeYearSprite()
+    yearSpriteRef.current = yearCurrent
+    yearIncomingSpriteRef.current = yearIncoming
 
     engine
       .backgroundColor('rgba(0, 0, 0, 0)')
@@ -929,12 +1002,15 @@ export function GraphCanvas({
       starGeometry.dispose()
       starMaterial.dispose()
       resetObjects()
-      disposeYearMarks()
-      scene.remove(yearGroup)
-      yearGeometry.dispose()
-      yearGroupRef.current = null
-      yearGeometryRef.current = null
-      disposeYearMarksRef.current = null
+      scene.remove(yearCurrent, yearIncoming)
+      yearCurrent.material.dispose()
+      yearIncoming.material.dispose()
+      for (const texture of yearTextures.values()) {
+        texture.dispose()
+      }
+      yearTextures.clear()
+      yearSpriteRef.current = null
+      yearIncomingSpriteRef.current = null
       labelLayer.remove()
       linkMaterial.dispose()
       discTexture.dispose()
@@ -978,44 +1054,8 @@ export function GraphCanvas({
 
     engine.graphData(graph)
 
-    disposeYearMarksRef.current?.()
-    const group = yearGroupRef.current
-    const geometry = yearGeometryRef.current
-    if (group && geometry && graph.nodes.length > 0) {
-      const marks = yearMarks(
-        graph.timeMin,
-        graph.timeMax,
-        TIMELINE_DEPTH,
-        YEAR_MARK_LIMIT,
-      )
-      // One nominal year in world units. Derived from the whole span rather
-      // than the gap between marks: the first and last years are partial, and
-      // their clamped marks would otherwise shrink the phase scale.
-      const spanMs = Math.max(graph.timeMax - graph.timeMin, 1)
-      const yearUnits = (TIMELINE_DEPTH * YEAR_MS) / spanMs
-      yearSpacingRef.current =
-        Number.isFinite(yearUnits) && yearUnits > 0
-          ? yearUnits
-          : TIMELINE_DEPTH / 4
-
-      for (const mark of marks) {
-        const material = new MeshBasicMaterial({
-          map: createYearTexture(mark.year),
-          transparent: true,
-          depthWrite: false,
-          depthTest: false,
-          opacity: 0,
-          fog: false,
-        })
-        const mesh = new Mesh(geometry, material)
-        mesh.position.set(0, YEAR_OFFSET_Y, mark.z)
-        mesh.renderOrder = -1
-        mesh.visible = false
-        group.add(mesh)
-
-        yearVisualsRef.current.push({ mark, mesh, material })
-      }
-    }
+    // The label reads its year off this axis; nodes use the same domain.
+    timeDomainRef.current = { min: graph.timeMin, max: graph.timeMax }
   }, [graph])
 
   return <div ref={containerRef} className="graph-stage__canvas" />
@@ -1113,17 +1153,17 @@ function createHaloTexture(): CanvasTexture {
   return texture
 }
 
-/** Hermite interpolation with clamped edges, used for the year fade window. */
+/**
+ * Year label texture: the number with short strokes on both sides, so the mark
+ * reads as a tick on the time axis rather than a floating watermark.
+ */
+/** Hermite interpolation with clamped edges. */
 function smoothstep(edge0: number, edge1: number, value: number): number {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1)
 
   return t * t * (3 - 2 * t)
 }
 
-/**
- * Year label texture: the number with short strokes on both sides, so the mark
- * reads as a tick on the time axis rather than a floating watermark.
- */
 function createYearTexture(year: number): CanvasTexture {
   const width = 1024
   const height = 256

@@ -1,5 +1,6 @@
 import type { LinkObject, NodeObject } from '3d-force-graph'
 import type { GraphResponse } from '../api/graph'
+import { timeToZ } from './timeline'
 import type { TimeDomain } from './timeline'
 
 /** Color for events without a tag; matches `--color-text-muted`. */
@@ -133,7 +134,6 @@ export function buildGraph(
     minTime = 0
     maxTime = 0
   }
-  const span = Math.max(maxTime - minTime, 1)
 
   const ids = new Set(response.nodes.map((node) => node.id))
   const edges: LayoutEdge[] = response.edges
@@ -144,15 +144,12 @@ export function buildGraph(
 
   const nodes: SimNode[] = response.nodes.map((node) => {
     const time = times.get(node.id) ?? minTime
-    const ratio = Number.isFinite(time)
-      ? Math.min(Math.max((time - minTime) / span, 0), 1)
-      : 0
     const angle = layout.get(node.id) ?? 0
     // Random radius: neighbours in a chain land in different radial bands, so
     // the edges zigzag across the ring instead of running parallel to time.
     const radius = RING_MIN + unit(hash(`${node.id}|radius`)) * (RING_MAX - RING_MIN)
     const nodeDegree = degree.get(node.id) ?? 0
-    const z = ratio <= 0 ? 0 : -ratio * TIMELINE_DEPTH
+    const z = timeToZ(time, minTime, maxTime, TIMELINE_DEPTH)
     const x = Math.cos(angle) * radius
     const y = Math.sin(angle) * radius
 

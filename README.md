@@ -185,7 +185,8 @@ npm run e2e
 .NET API: .NET публикует изменения в Kafka, прямого доступа к `memory.db` нет.
 Визуализация памяти — отдельный фронтенд `web/` (React 19 + TypeScript; тёмный
 космический граф-тоннель по оси времени с групповой раскладкой узлов по связям,
-фильтры по диапазону и тегам, двухфазное окно события и создание событий).
+меткой года, читаемой прямо с оси, фильтрами по диапазону и тегам, двухфазным окном
+события и созданием событий).
 
 ### Ключевые решения (ADR)
 
@@ -198,6 +199,7 @@ npm run e2e
 | [014](e_brain/docs/decisions/014-connectivity-group-layout.md) | Групповая раскладка графа по компонентам связности |
 | [015](e_brain/docs/decisions/015-event-focus-window.md) | Фокус события: подпись-заголовок и двухфазное окно |
 | [016](e_brain/docs/decisions/016-inertial-timeline-scroll.md) | Инерционный скролл и темп таймлайна |
+| [017](e_brain/docs/decisions/017-axis-derived-year-label.md) | Метка года от день-линейной оси времени |
 
 ### Стек
 
@@ -298,6 +300,7 @@ cargo fmt --check
 | [014](e_brain/docs/decisions/014-connectivity-group-layout.md) | Групповая раскладка графа по компонентам связности |
 | [015](e_brain/docs/decisions/015-event-focus-window.md) | Фокус события: подпись-заголовок и двухфазное окно |
 | [016](e_brain/docs/decisions/016-inertial-timeline-scroll.md) | Инерционный скролл и темп таймлайна |
+| [017](e_brain/docs/decisions/017-axis-derived-year-label.md) | Метка года от день-линейной оси времени |
 
 ## Документация
 

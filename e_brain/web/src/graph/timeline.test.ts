@@ -6,7 +6,8 @@ import {
   formatRange,
   isInRange,
   timeDomain,
-  yearMarks,
+  timeToZ,
+  zToTime,
   yearTicks,
 } from './timeline'
 
@@ -116,6 +117,39 @@ describe('year ticks', () => {
   })
 })
 
+describe('axis mapping', () => {
+  const min = Date.parse('2020-01-01T00:00:00Z')
+  const max = Date.parse('2022-01-01T00:00:00Z')
+  const depth = 2000
+
+  it('places the range ends at the ends of the axis', () => {
+    expect(timeToZ(min, min, max, depth)).toBe(0)
+    expect(timeToZ(max, min, max, depth)).toBe(-depth)
+  })
+
+  it('is linear in days', () => {
+    const year2021 = Date.parse('2021-01-01T00:00:00Z')
+
+    expect(timeToZ(year2021, min, max, depth)).toBeCloseTo(
+      -((year2021 - min) / (max - min)) * depth,
+    )
+  })
+
+  it('reads the same moment back from a z coordinate', () => {
+    const moment = Date.parse('2021-06-15T12:00:00Z')
+    const z = timeToZ(moment, min, max, depth)
+
+    expect(zToTime(z, min, max, depth)).toBeCloseTo(moment)
+  })
+
+  it('clamps outside the range', () => {
+    expect(timeToZ(min - 1000, min, max, depth)).toBe(0)
+    expect(timeToZ(max + 1000, min, max, depth)).toBe(-depth)
+    expect(zToTime(100, min, max, depth)).toBe(min)
+    expect(zToTime(-depth - 100, min, max, depth)).toBe(max)
+  })
+})
+
 describe('labels', () => {
   it('formats the range in English months', () => {
     const label = formatRange(
@@ -126,49 +160,5 @@ describe('labels', () => {
     expect(label).toContain('2019')
     expect(label).toContain('2026')
     expect(label).toContain('—')
-  })
-})
-
-describe('year marks', () => {
-  it('anchors a mark at the January 1 boundary', () => {
-    const min = Date.parse('2019-01-01T00:00:00Z')
-    const max = Date.parse('2021-01-01T00:00:00Z')
-    const january2020 = Date.parse('2020-01-01T00:00:00Z')
-    const marks = yearMarks(min, max, 1800)
-
-    expect(marks.map((mark) => mark.year)).toEqual([2019, 2020])
-    // The first year starts exactly at the range floor, so its mark is at z 0;
-    // the next one sits at its own January 1.
-    expect(marks[0].z).toBe(0)
-    expect(marks[1].z).toBeCloseTo(
-      -((january2020 - min) / (max - min)) * 1800,
-    )
-  })
-
-  it('keeps marks inside the depth axis', () => {
-    const marks = yearMarks(
-      Date.parse('2019-06-01T00:00:00Z'),
-      Date.parse('2026-09-01T00:00:00Z'),
-      1800,
-    )
-
-    expect(marks.length).toBeGreaterThan(1)
-    expect(marks.every((mark) => mark.z <= 0 && mark.z >= -1800)).toBe(true)
-  })
-
-  it('clamps a partial first year to the range floor', () => {
-    const marks = yearMarks(
-      Date.parse('2021-02-01T00:00:00Z'),
-      Date.parse('2021-03-01T00:00:00Z'),
-      1800,
-    )
-
-    expect(marks.map((mark) => mark.year)).toEqual([2021])
-    expect(marks[0].z).toBe(0)
-  })
-
-  it('returns nothing without a positive range', () => {
-    expect(yearMarks(0, 0, 1800)).toEqual([])
-    expect(yearMarks(10, 5, 1800)).toEqual([])
   })
 })
