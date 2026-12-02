@@ -83,4 +83,5 @@
 - When fixing a bug, record it in life_scheduler/docs/bugs.md.
 - When the user requests animation changes, follow the /animate skill.
 - Confirm the plan with me before making changes when the task's intent is ambiguous or a previous implementation may have been lost.
+- Before implementing non-trivial visual changes, discuss the approach with the user and ask clarifying questions first.
 <!-- end claude-reflect -->

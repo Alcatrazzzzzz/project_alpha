@@ -1,10 +1,9 @@
 import type { LinkObject, NodeObject } from '3d-force-graph'
 import type { GraphResponse } from '../api/graph'
+import { UNTAGGED_COLOR } from './palette'
+import { hashString, unit } from './random'
 import { timeToZ } from './timeline'
 import type { TimeDomain } from './timeline'
-
-/** Color for events without a tag; matches `--color-text-muted`. */
-export const UNTAGGED_COLOR = '#9c9c99'
 
 /**
  * World units between the oldest and the newest event on the timeline axis.
@@ -147,7 +146,7 @@ export function buildGraph(
     const angle = layout.get(node.id) ?? 0
     // Random radius: neighbours in a chain land in different radial bands, so
     // the edges zigzag across the ring instead of running parallel to time.
-    const radius = RING_MIN + unit(hash(`${node.id}|radius`)) * (RING_MAX - RING_MIN)
+    const radius = RING_MIN + unit(hashString(`${node.id}|radius`)) * (RING_MAX - RING_MIN)
     const nodeDegree = degree.get(node.id) ?? 0
     const z = timeToZ(time, minTime, maxTime, TIMELINE_DEPTH)
     const x = Math.cos(angle) * radius
@@ -333,8 +332,8 @@ function placeComponent(
     placed.add(id)
     reached.add(id)
 
-    const jitter = ((hash(id) % 1000) / 1000 - 0.5) * wedgeWidth * WEDGE_JITTER
-    const wobble = (unit(hash(`${id}|wobble`)) - 0.5) * WEDGE_WOBBLE
+    const jitter = ((hashString(id) % 1000) / 1000 - 0.5) * wedgeWidth * WEDGE_JITTER
+    const wobble = (unit(hashString(`${id}|wobble`)) - 0.5) * WEDGE_WOBBLE
     context.angles.set(id, wedgeStart + wedgeWidth / 2 + jitter + wobble)
 
     const children = (context.childrenOf.get(id) ?? []).filter(
@@ -370,18 +369,4 @@ function placeComponent(
     place(id, leftoverCursor, step)
     leftoverCursor += step
   }
-}
-
-function hash(value: string): number {
-  let result = 0
-  for (const character of value) {
-    result = (result * 31 + character.charCodeAt(0)) >>> 0
-  }
-
-  return result
-}
-
-/** Maps a 32-bit hash to `[0, 1)`. */
-function unit(value: number): number {
-  return value / 4294967296
 }

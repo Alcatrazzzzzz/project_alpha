@@ -1,3 +1,20 @@
+/** Project accent, mirrored from `--color-accent` for scene colors. */
+export const ACCENT_COLOR = '#d97757'
+
+/** Color for events without a tag; matches `--color-text-muted`. */
+export const UNTAGGED_COLOR = '#9c9c99'
+
+/** Project palette (dark theme tokens) recolored for the always-dark stage. */
+export const LINK_COLOR = '#d97757'
+export const STAR_COLOR = '#b6a89e'
+/** Warm off-white core, so nodes read as bright pinpricks, not neon. */
+export const CORE_COLOR = '#fbf7f0'
+/** Warm copper the tag colors are pulled toward, so the aura stays noble. */
+export const GLOW_COLOR = '#e08a5f'
+/** Dark warm tone distant nodes dissolve into. */
+export const FOG_HEX = '#0a0807'
+export const FOG_COLOR = 0x0a0807
+
 /** Reads a CSS custom property from the document root. */
 export function cssColor(variable: string, fallback: string): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue(variable).trim()

@@ -1,9 +1,10 @@
-import { Focus, Minus, Plus, SlidersHorizontal } from 'lucide-react'
+import { Clock, Focus, Map as MapIcon, Minus, Plus, SlidersHorizontal } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useGraph, useTags } from '../api/queries'
-import type { FocusAnchor, GraphControls } from '../graph/GraphCanvas'
+import type { GroupingMode } from '../graph/flatLayout'
 import { dimmedIds, filterGraph, timeDomain } from '../graph/timeline'
+import type { FocusAnchor, GraphControls } from '../graph/types'
 import { CreateEventDialog } from './CreateEventDialog'
 import { DetailsPanel } from './DetailsPanel'
 import { EventFocusCard } from './EventFocusCard'
@@ -14,6 +15,14 @@ const GraphCanvas = lazy(async () => {
 
   return { default: module.GraphCanvas }
 })
+
+const FlatGraphCanvas = lazy(async () => {
+  const module = await import('../graph/FlatGraphCanvas')
+
+  return { default: module.FlatGraphCanvas }
+})
+
+type DisplayMode = 'timeline' | 'flat'
 
 interface Selection {
   domainKey: string
@@ -40,6 +49,8 @@ export function GraphStage() {
   const [traveled, setTraveled] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [createParent, setCreateParent] = useState<string | null>(null)
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('timeline')
+  const [grouping, setGrouping] = useState<GroupingMode>('year')
   const graphControls = useRef<GraphControls | null>(null)
   const narrow = useNarrowViewport()
   const selectedId = focus?.id ?? null
@@ -193,7 +204,9 @@ export function GraphStage() {
 
   return (
     <div className="memory-view">
-      <main className="graph-stage">
+      <main
+        className={`graph-stage${displayMode === 'flat' ? ' graph-stage--grouped' : ''}`}
+      >
         {visible && visible.nodes.length > 0 ? (
           <Suspense
             fallback={
@@ -202,15 +215,26 @@ export function GraphStage() {
               </div>
             }
           >
-            <GraphCanvas
-              data={visible}
-              domain={domain}
-              dimmedIds={dimmed}
-              selectedId={selectedId}
-              controlsRef={graphControls}
-              onSelect={handleSelect}
-              onTraveled={() => setTraveled(true)}
-            />
+            {displayMode === 'timeline' ? (
+              <GraphCanvas
+                data={visible}
+                domain={domain}
+                dimmedIds={dimmed}
+                selectedId={selectedId}
+                controlsRef={graphControls}
+                onSelect={handleSelect}
+                onTraveled={() => setTraveled(true)}
+              />
+            ) : (
+              <FlatGraphCanvas
+                data={visible}
+                grouping={grouping}
+                dimmedIds={dimmed}
+                selectedId={selectedId}
+                controlsRef={graphControls}
+                onSelect={handleSelect}
+              />
+            )}
           </Suspense>
         ) : (
           <div className="graph-stage__state">
@@ -223,16 +247,67 @@ export function GraphStage() {
           </div>
         )}
 
-        {!traveled && visible && visible.nodes.length > 0 && (
+        {displayMode === 'timeline' &&
+          !traveled &&
+          visible &&
+          visible.nodes.length > 0 && (
+            <div className="graph-stage__scroll-hint" aria-hidden="true">
+              <span>Scroll to travel</span>
+              <span className="graph-stage__scroll-hint-sub">
+                Hold Alt to pause
+              </span>
+            </div>
+          )}
+        {displayMode === 'flat' && visible && visible.nodes.length > 0 && (
           <div className="graph-stage__scroll-hint" aria-hidden="true">
-            <span>Scroll to travel</span>
-            <span className="graph-stage__scroll-hint-sub">
-              Hold Alt to pause
-            </span>
+            <span>Drag to pan</span>
+            <span className="graph-stage__scroll-hint-sub">Scroll to zoom</span>
           </div>
         )}
 
         <div className="stage-controls stage-controls--left">
+          <div className="stage-segmented" role="group" aria-label="Display mode">
+            <button
+              type="button"
+              className="stage-segmented__option"
+              aria-pressed={displayMode === 'timeline'}
+              title="Timeline view"
+              onClick={() => setDisplayMode('timeline')}
+            >
+              <Clock size={14} />
+              <span className="stage-segmented__label">Timeline</span>
+            </button>
+            <button
+              type="button"
+              className="stage-segmented__option"
+              aria-pressed={displayMode === 'flat'}
+              title="Grouped map view"
+              onClick={() => setDisplayMode('flat')}
+            >
+              <MapIcon size={14} />
+              <span className="stage-segmented__label">Groups</span>
+            </button>
+          </div>
+          {displayMode === 'flat' && (
+            <div className="stage-segmented" role="group" aria-label="Group by">
+              <button
+                type="button"
+                className="stage-segmented__option"
+                aria-pressed={grouping === 'year'}
+                onClick={() => setGrouping('year')}
+              >
+                By year
+              </button>
+              <button
+                type="button"
+                className="stage-segmented__option"
+                aria-pressed={grouping === 'tag'}
+                onClick={() => setGrouping('tag')}
+              >
+                By tag
+              </button>
+            </div>
+          )}
           <button
             type="button"
             className="stage-button"

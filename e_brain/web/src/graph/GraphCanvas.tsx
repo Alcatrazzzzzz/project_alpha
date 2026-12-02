@@ -30,19 +30,20 @@ import {
   type SimLink,
   type SimNode,
 } from './buildGraph'
-import { mixHex } from './palette'
+import {
+  CORE_COLOR,
+  FOG_COLOR,
+  GLOW_COLOR,
+  LINK_COLOR,
+  mixHex,
+  STAR_COLOR,
+} from './palette'
+import { createDiscTexture, createHaloTexture } from './textures'
 import { timeToZ, zToTime } from './timeline'
 import type { TimeDomain } from './timeline'
+import type { FocusAnchor, GraphControls } from './types'
 
 type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
-
-/** Screen-space box of a node's label at the moment it was clicked. */
-export interface FocusAnchor {
-  left: number
-  top: number
-  width: number
-  height: number
-}
 
 /** Camera distance from the current timeline plane at rest. */
 const START_OFFSET = 1000
@@ -99,16 +100,6 @@ const DEPTH_MIN_FADE = 0.3
 const MAX_YAW = 0.6
 const MAX_PITCH = 0.4
 
-/** Project palette (dark theme tokens) recolored for the always-dark stage. */
-const LINK_COLOR = '#d97757'
-const STAR_COLOR = '#b6a89e'
-/** Warm off-white core, so nodes read as bright pinpricks, not neon. */
-const CORE_COLOR = '#fbf7f0'
-/** Warm copper the tag colors are pulled toward, so the aura stays noble. */
-const GLOW_COLOR = '#e08a5f'
-/** Dark warm tone distant nodes dissolve into. */
-const FOG_COLOR = 0x0a0807
-
 /** Gradient + depth fade for links: bright at the parent, thin at the child. */
 const LINK_VERTEX_SHADER = `
   attribute float aFade;
@@ -142,12 +133,6 @@ const LINK_FRAGMENT_SHADER = `
     gl_FragColor = vec4(uColor, uOpacity * along * vDim * depth);
   }
 `
-
-/** Imperative actions the stage's dashboard buttons can trigger. */
-export interface GraphControls {
-  fit: () => void
-  zoom: (factor: number) => void
-}
 
 /** Camera state driven by wheel travel, node focus and pointer look. */
 interface CameraRig {
@@ -1080,77 +1065,6 @@ function createLabelElement(
   layer.appendChild(label)
 
   return label
-}
-
-/**
- * Core texture: an opaque white disc that fades through a thin alpha gradient
- * at the rim, so the circle reads solid with a soft edge.
- */
-function createDiscTexture(): CanvasTexture {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const context = canvas.getContext('2d')
-  if (context) {
-    const center = size / 2
-    const gradient = context.createRadialGradient(
-      center,
-      center,
-      0,
-      center,
-      center,
-      center,
-    )
-    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
-    gradient.addColorStop(0.88, 'rgba(255, 255, 255, 1)')
-    gradient.addColorStop(0.94, 'rgba(255, 255, 255, 0.85)')
-    gradient.addColorStop(0.985, 'rgba(255, 255, 255, 0.25)')
-    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
-    context.fillStyle = gradient
-    context.fillRect(0, 0, size, size)
-  }
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  texture.needsUpdate = true
-
-  return texture
-}
-
-/**
- * Halo texture: a broad, low-energy radial aura. It only tints the air around
- * a node, so large hubs glow without turning into neon.
- */
-function createHaloTexture(): CanvasTexture {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const context = canvas.getContext('2d')
-  if (context) {
-    const center = size / 2
-    const gradient = context.createRadialGradient(
-      center,
-      center,
-      0,
-      center,
-      center,
-      center,
-    )
-    gradient.addColorStop(0, 'rgba(255, 255, 255, 0.6)')
-    gradient.addColorStop(0.3, 'rgba(255, 255, 255, 0.42)')
-    gradient.addColorStop(0.55, 'rgba(255, 255, 255, 0.24)')
-    gradient.addColorStop(0.78, 'rgba(255, 255, 255, 0.1)')
-    gradient.addColorStop(0.92, 'rgba(255, 255, 255, 0.03)')
-    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
-    context.fillStyle = gradient
-    context.fillRect(0, 0, size, size)
-  }
-  const texture = new CanvasTexture(canvas)
-  texture.colorSpace = SRGBColorSpace
-  texture.needsUpdate = true
-
-  return texture
 }
 
 /**

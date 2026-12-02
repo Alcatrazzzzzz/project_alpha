@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { GraphNode } from '../api/graph'
 import { useEventDetail } from '../api/queries'
-import type { FocusAnchor } from '../graph/GraphCanvas'
+import type { FocusAnchor } from '../graph/types'
 import { formatEventDay } from '../lib/format'
 import { EventDetailsContent } from './DetailsPanel'
 

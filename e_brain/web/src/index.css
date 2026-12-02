@@ -237,6 +237,46 @@ body {
   color: rgba(250, 249, 245, 0.68);
 }
 
+/* Плоский режим: слой подписей областей и узлов */
+.flat-graph__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.flat-graph-labels {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.flat-group-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-size: var(--font-group-label-size);
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(250, 249, 245, 0.55);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+  transform: translate(-50%, -100%);
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+.flat-group-label__count {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: rgba(250, 249, 245, 0.3);
+}
+
 /* Подсказка в духе SCROLL TO EXPLORE */
 .graph-stage__scroll-hint {
   position: absolute;
@@ -632,6 +672,49 @@ body {
 .stage-controls--graph {
   left: 50%;
   transform: translateX(-50%);
+}
+
+/* Переключатели режима и группировки: сегменты в одной стеклянной капсуле */
+.stage-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: rgba(16, 12, 10, 0.55);
+  border: var(--border-width) solid rgba(250, 249, 245, 0.12);
+  border-radius: var(--radius-control);
+  backdrop-filter: blur(8px);
+}
+
+.stage-segmented__option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--control-height-sm) - 6px);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: var(--font-meta-size);
+  font-weight: var(--font-weight-control);
+  color: rgba(250, 249, 245, 0.72);
+  background: transparent;
+  border: var(--border-width) solid transparent;
+  border-radius: calc(var(--radius-control) - 2px);
+  cursor: pointer;
+  transition:
+    color var(--duration-base) var(--ease-standard),
+    background-color var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard);
+}
+
+.stage-segmented__option:hover {
+  color: rgba(250, 249, 245, 0.95);
+  background: rgba(30, 23, 19, 0.6);
+}
+
+.stage-segmented__option[aria-pressed='true'] {
+  color: var(--color-accent);
+  background: rgba(30, 23, 19, 0.75);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
 
 .stage-button {
@@ -1388,6 +1471,44 @@ body {
   }
 }
 
+@media (max-width: 900px) {
+  .stage-controls--left {
+    max-width: calc(50% - var(--space-8));
+    flex-wrap: wrap;
+  }
+
+  /* Группировка добавляет вторую строку — панель фильтров уезжает ниже */
+  .graph-stage--grouped .filter-panel {
+    top: calc(
+      var(--space-4) + 2 * (var(--control-height-sm) + var(--space-2))
+    );
+  }
+}
+
+@media (max-width: 720px) {
+  .stage-controls--left {
+    flex-direction: column;
+    align-items: flex-start;
+    max-width: calc(100% - var(--space-8));
+  }
+
+  .stage-segmented__label {
+    display: none;
+  }
+
+  .filter-panel {
+    top: calc(
+      var(--space-4) + 2 * (var(--control-height-sm) + var(--space-2))
+    );
+  }
+
+  .graph-stage--grouped .filter-panel {
+    top: calc(
+      var(--space-4) + 3 * (var(--control-height-sm) + var(--space-2))
+    );
+  }
+}
+
 @media (max-width: 480px) {
   .stage-controls--graph {
     display: none;
@@ -1401,6 +1522,8 @@ body {
   .theme-toggle__icon,
   .timeline__isolate,
   .stage-button,
+  .stage-segmented__option,
+  .flat-group-label,
   .button,
   .filter-row,
   .link-button {

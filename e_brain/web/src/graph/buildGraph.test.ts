@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GraphResponse } from '../api/graph'
-import {
-  buildGraph,
-  TIMELINE_DEPTH,
-  UNTAGGED_COLOR,
-  type GraphNodeObject,
-} from './buildGraph'
+import { buildGraph, TIMELINE_DEPTH, type GraphNodeObject } from './buildGraph'
+import { UNTAGGED_COLOR } from './palette'
 
 function response(overrides: Partial<GraphResponse> = {}): GraphResponse {
   return {
