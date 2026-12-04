@@ -31,6 +31,7 @@ import {
   type SimLink,
   type SimNode,
 } from './buildGraph'
+import { planHoverWave } from './hoverWave'
 import {
   CORE_COLOR,
   FOG_COLOR,
@@ -89,6 +90,16 @@ const HALO_ALPHA_MIN = 0.05
 const HALO_ALPHA_SPAN = 0.55
 const HOVER_SCALE = 1.3
 
+/** Time one link needs to turn fully white, ms. */
+const FILL_MS = 1400
+/** World size and opacity of the soft head that leads the white fill. */
+const FILL_GLOW_SIZE = 16
+const FILL_GLOW_OPACITY = 1
+/** Additive brightness of the glow head. */
+const FILL_GLOW_STRENGTH = 2
+/** Time the white drains away when the pointer leaves, ms. */
+const FILL_FADE_MS = 180
+
 /** Floating labels follow the current timeline position, like the reference. */
 const LABEL_LIMIT = 4
 
@@ -105,13 +116,19 @@ const MAX_PITCH = 0.4
 const LINK_VERTEX_SHADER = `
   attribute float aFade;
   attribute float aDim;
+  attribute float aSide;
+  attribute float aFill;
   varying float vFade;
   varying float vDim;
   varying float vDepth;
+  varying float vSide;
+  varying float vFill;
 
   void main() {
     vFade = aFade;
     vDim = aDim;
+    vSide = aSide;
+    vFill = aFill;
     vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
     vDepth = -viewPosition.z;
     gl_Position = projectionMatrix * viewPosition;
@@ -120,18 +137,32 @@ const LINK_VERTEX_SHADER = `
 
 const LINK_FRAGMENT_SHADER = `
   uniform vec3 uColor;
+  uniform vec3 uFillColor;
   uniform float uOpacity;
+  uniform float uFillStrength;
   uniform float uNear;
   uniform float uFar;
   uniform float uMinAlpha;
   varying float vFade;
   varying float vDim;
   varying float vDepth;
+  varying float vSide;
+  varying float vFill;
 
   void main() {
     float along = mix(1.0, 0.12, vFade);
     float depth = clamp(1.0 - (vDepth - uNear) / (uFar - uNear), uMinAlpha, 1.0);
-    gl_FragColor = vec4(uColor, uOpacity * along * vDim * depth);
+    // Hover fill reads as a white progress bar growing from the parent end.
+    float lit = vFill <= 0.0
+      ? 0.0
+      : (vFill >= 1.0
+        ? 1.0
+        : 1.0 - smoothstep(vFill - 0.02, vFill + 0.02, vSide));
+    lit *= uFillStrength;
+    vec3 color = mix(uColor, uFillColor, lit);
+    float alpha = uOpacity * along * vDim * depth;
+    alpha *= 1.0 + lit * 1.6;
+    gl_FragColor = vec4(color, alpha);
   }
 `
 
@@ -171,6 +202,12 @@ interface NodeVisual {
   /** Cached label box, measured once; text never changes. */
   labelWidth: number
   labelHeight: number
+}
+
+/** One link enrolled in the hover wave. */
+interface WaveEntry {
+  line: Line
+  depth: number
 }
 
 interface GraphCanvasProps {
@@ -238,6 +275,7 @@ export function GraphCanvas({
   const rigRef = useRef<CameraRig>(initialRig())
   const visualsRef = useRef(new Map<string, NodeVisual>())
   const linkObjectsRef = useRef(new Map<string, Line>())
+  const linksRef = useRef<readonly SimLink[]>([])
   const yearSpriteRef = useRef<Sprite | null>(null)
   const yearIncomingSpriteRef = useRef<Sprite | null>(null)
   const yearTexturesRef = useRef(new Map<number, CanvasTexture>())
@@ -245,6 +283,7 @@ export function GraphCanvas({
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
   const maxDegreeRef = useRef(1)
   const resetObjectsRef = useRef<(() => void) | null>(null)
+  const setupGlowRef = useRef<((capacity: number) => void) | null>(null)
   const syncStylesRef = useRef<(() => void) | null>(null)
   const updateVisualsRef = useRef<(() => void) | null>(null)
   const handlersRef = useRef({ onSelect, onTraveled })
@@ -328,7 +367,9 @@ export function GraphCanvas({
     const linkMaterial = new ShaderMaterial({
       uniforms: {
         uColor: { value: new Color(LINK_COLOR) },
+        uFillColor: { value: new Color(CORE_COLOR) },
         uOpacity: { value: 1.8 },
+        uFillStrength: { value: 1 },
         uNear: { value: DEPTH_NEAR },
         uFar: { value: DEPTH_FAR },
         uMinAlpha: { value: 0.1 },
@@ -341,6 +382,167 @@ export function GraphCanvas({
     })
 
     let hoveredId: string | null = null
+    let wave: { startedAt: number; entries: WaveEntry[] } | null = null
+    let fade: { startedAt: number; from: number } | null = null
+
+    // A single Points object carries the soft glow at every wave front.
+    let glowPoints: Points | null = null
+    let glowPositions: BufferAttribute | null = null
+    let glowColors: BufferAttribute | null = null
+    let glowCapacity = 0
+    let glowCount = -1
+
+    const setGlowHead = (
+      index: number,
+      x: number,
+      y: number,
+      z: number,
+      intensity: number,
+    ) => {
+      if (index >= glowCapacity || !glowPositions || !glowColors) {
+        return
+      }
+      const glow = intensity * FILL_GLOW_STRENGTH
+      glowPositions.setXYZ(index, x, y, z)
+      glowColors.setXYZ(index, glow, glow, glow * 0.98)
+    }
+
+    const showGlowHeads = (count: number) => {
+      if (!glowPoints) {
+        return
+      }
+      if (count !== glowCount) {
+        glowPoints.geometry.setDrawRange(0, count)
+        glowCount = count
+      }
+      glowPoints.visible = count > 0
+      if (count > 0 && glowPositions && glowColors) {
+        glowPositions.needsUpdate = true
+        glowColors.needsUpdate = true
+      }
+    }
+
+    /** Writes the wave progress into the link's two vertices. */
+    const setLinkFill = (line: Line, fill: number) => {
+      const data = line.userData as { fill: number }
+      if (data.fill === fill) {
+        return
+      }
+      data.fill = fill
+      const fillAttribute = line.geometry.getAttribute('aFill') as BufferAttribute
+      fillAttribute.setX(0, fill)
+      fillAttribute.setX(1, fill)
+      fillAttribute.needsUpdate = true
+    }
+
+    const resetFills = () => {
+      for (const line of linkObjects.values()) {
+        setLinkFill(line, 0)
+      }
+    }
+
+    const startFade = () => {
+      wave = null
+      const strength = linkMaterial.uniforms.uFillStrength.value as number
+      if (strength <= 0) {
+        return
+      }
+      fade = { startedAt: performance.now(), from: strength }
+    }
+
+    /** Starts the white wave from the hovered node down through its descendants. */
+    const startWave = (nodeId: string) => {
+      fade = null
+      linkMaterial.uniforms.uFillStrength.value = 1
+      resetFills()
+
+      const entries: WaveEntry[] = []
+      for (const entry of planHoverWave(nodeId, linksRef.current)) {
+        if (
+          dimmedRef.current.has(entry.sourceId) ||
+          dimmedRef.current.has(entry.targetId)
+        ) {
+          continue
+        }
+        const line = linkObjects.get(`${entry.sourceId}->${entry.targetId}`)
+        if (!line) {
+          continue
+        }
+        entries.push({ line, depth: entry.depth })
+      }
+      if (entries.length === 0) {
+        return
+      }
+
+      // Reduced motion gets the same highlight, just without the ripple.
+      if (prefersReducedMotion) {
+        for (const entry of entries) {
+          setLinkFill(entry.line, 1)
+        }
+        return
+      }
+
+      wave = { startedAt: performance.now(), entries }
+    }
+
+    /** Advances the wave and the exit fade; both are time-based, not frame-based. */
+    const updateFill = (now: number) => {
+      if (fade) {
+        const progress = Math.min((now - fade.startedAt) / FILL_FADE_MS, 1)
+        const remaining = (1 - progress) * (1 - progress)
+        linkMaterial.uniforms.uFillStrength.value = fade.from * remaining
+        if (progress >= 1) {
+          fade = null
+          linkMaterial.uniforms.uFillStrength.value = 1
+          resetFills()
+        }
+      }
+
+      if (!wave) {
+        showGlowHeads(0)
+        return
+      }
+
+      const elapsed = now - wave.startedAt
+      let running = false
+      let heads = 0
+      for (const entry of wave.entries) {
+        // Each generation waits for the previous one to finish filling.
+        const fill = Math.min(
+          Math.max((elapsed - entry.depth * FILL_MS) / FILL_MS, 0),
+          1,
+        )
+        if (fill < 1) {
+          running = true
+        }
+        setLinkFill(entry.line, fill)
+
+        // The glow rides the fill front and fades out at both ends.
+        if (fill > 0 && fill < 1) {
+          const position = entry.line.geometry.getAttribute(
+            'position',
+          ) as BufferAttribute
+          const sourceX = position.getX(0)
+          const sourceY = position.getY(0)
+          const sourceZ = position.getZ(0)
+          const targetX = position.getX(1)
+          const targetY = position.getY(1)
+          const targetZ = position.getZ(1)
+          setGlowHead(
+            heads,
+            sourceX + (targetX - sourceX) * fill,
+            sourceY + (targetY - sourceY) * fill,
+            sourceZ + (targetZ - sourceZ) * fill,
+            Math.sin(Math.PI * fill),
+          )
+          heads += 1
+        }
+      }
+      showGlowHeads(heads)
+      if (!running) {
+        wave = null
+      }
+    }
 
     const hideLabel = (visual: NodeVisual) => {
       if (visual.label.style.opacity !== '0') {
@@ -362,6 +564,14 @@ export function GraphCanvas({
         'aFade',
         new Float32BufferAttribute(new Float32Array([0, 1]), 1),
       )
+      geometry.setAttribute(
+        'aSide',
+        new Float32BufferAttribute(new Float32Array([0, 1]), 1),
+      )
+      geometry.setAttribute(
+        'aFill',
+        new Float32BufferAttribute(new Float32Array([0, 0]), 1),
+      )
       const dim = isDimmedLink(link) ? 0.3 : 1
       geometry.setAttribute(
         'aDim',
@@ -369,7 +579,11 @@ export function GraphCanvas({
       )
 
       const line = new Line(geometry, linkMaterial)
-      line.userData = { sourceId: link.sourceId, targetId: link.targetId }
+      line.userData = {
+        sourceId: link.sourceId,
+        targetId: link.targetId,
+        fill: 0,
+      }
       linkObjects.set(`${link.sourceId}->${link.targetId}`, line)
 
       return line
@@ -538,6 +752,7 @@ export function GraphCanvas({
     }[] = []
 
     const updateVisuals = () => {
+      updateFill(performance.now())
       const cameraZ = camera.position.z
       const width = element.clientWidth || 1
       const height = element.clientHeight || 1
@@ -873,6 +1088,44 @@ export function GraphCanvas({
     const scene = engine.scene()
     scene.fog = new Fog(FOG_COLOR, 900, 3000)
 
+    // Glow heads: one soft additive point per link currently being filled.
+    const glowMaterial = new PointsMaterial({
+      map: haloTexture,
+      color: CORE_COLOR,
+      size: FILL_GLOW_SIZE,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: FILL_GLOW_OPACITY,
+      vertexColors: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    })
+    const glowObject = new Points(new BufferGeometry(), glowMaterial)
+    glowObject.frustumCulled = false
+    glowObject.renderOrder = 2
+    glowObject.visible = false
+    scene.add(glowObject)
+    glowPoints = glowObject
+
+    const setupGlow = (capacity: number) => {
+      const count = Math.max(capacity, 1)
+      glowObject.geometry.dispose()
+      const geometry = new BufferGeometry()
+      const positions = new Float32BufferAttribute(new Float32Array(count * 3), 3)
+      const colors = new Float32BufferAttribute(new Float32Array(count * 3), 3)
+      geometry.setAttribute('position', positions)
+      geometry.setAttribute('color', colors)
+      geometry.setDrawRange(0, 0)
+      glowObject.geometry = geometry
+      glowPositions = positions
+      glowColors = colors
+      glowCapacity = count
+      glowCount = -1
+    }
+    setupGlow(0)
+    setupGlowRef.current = setupGlow
+
     // Two year billboards: the current year and the one fading in at the next
     // boundary. Text and z are recomputed each frame from the timeline axis;
     // textures are cached per year.
@@ -907,7 +1160,20 @@ export function GraphCanvas({
       .warmupTicks(30)
       .cooldownTicks(180)
       .onNodeHover((node) => {
-        hoveredId = node?.id ?? null
+        const nextId = node?.id ?? null
+        if (nextId === hoveredId) {
+          return
+        }
+        hoveredId = nextId
+        if (nextId === null) {
+          startFade()
+          return
+        }
+        if (dimmedRef.current.has(nextId)) {
+          startFade()
+          return
+        }
+        startWave(nextId)
       })
       .onNodeClick((node) => {
         handlersRef.current.onSelect?.(node.id, anchorFor(node.id))
@@ -961,6 +1227,10 @@ export function GraphCanvas({
     resizeObserver.observe(element)
 
     const resetObjects = () => {
+      wave = null
+      fade = null
+      showGlowHeads(0)
+      linkMaterial.uniforms.uFillStrength.value = 1
       for (const visual of visuals.values()) {
         visual.coreMaterial.dispose()
         visual.haloMaterial.dispose()
@@ -989,6 +1259,15 @@ export function GraphCanvas({
       scene.remove(stars)
       starGeometry.dispose()
       starMaterial.dispose()
+      scene.remove(glowObject)
+      glowObject.geometry.dispose()
+      glowMaterial.dispose()
+      glowPoints = null
+      glowPositions = null
+      glowColors = null
+      glowCapacity = 0
+      glowCount = 0
+      setupGlowRef.current = null
       resetObjects()
       scene.remove(yearCurrent, yearIncoming)
       yearCurrent.material.dispose()
@@ -1045,6 +1324,8 @@ export function GraphCanvas({
     maxDegreeRef.current = Math.max(graph.maxDegree, 1)
 
     engine.graphData(graph)
+    linksRef.current = graph.links
+    setupGlowRef.current?.(graph.links.length)
 
     // The label reads its year off this axis; nodes use the same domain.
     timeDomainRef.current = { min: graph.timeMin, max: graph.timeMax }

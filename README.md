@@ -114,9 +114,10 @@ changes to Kafka, and there is no direct access to `memory.db`.
   per-event surroundings endpoint.
 - **Web UI.** A dark cosmic graph tunnel along the time axis with connectivity-based
   node grouping, a year label read directly from the axis, range and tag filters, a
-  two-phase event window, and event creation. The second mode is a flat map grouped by
-  year or tag: organic regions with large curves, pan and zoom, shared filters, and an
-  event card.
+  two-phase event window, and event creation. Hovering a node runs a white progress
+  fill down its descendant links, generation by generation, with a soft glow at the
+  front. The second mode is a flat map grouped by year or tag: organic regions with
+  large curves, pan and zoom, shared filters, and an event card.
 
 ### Key decisions (ADR)
 
@@ -143,6 +144,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [019](e_brain/docs/decisions/019-attachments-shared-s3.md) | Event attachments in shared S3 |
 | [020](e_brain/docs/decisions/020-overlay-camera-lock.md) | Overlays lock the 3D camera |
 | [021](e_brain/docs/decisions/021-event-description-field.md) | User-authored event description |
+| [022](e_brain/docs/decisions/022-hover-cascade-fill.md) | Hover cascade fill down descendant links |
 
 ### Stack
 

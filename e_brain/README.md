@@ -182,7 +182,10 @@ all-or-nothing, циклы запрещены). Окружение событи�
 Узлы — белые solid-диски с ореолом по тегу; связи прямые, с градиентом от родителя
 к ребёнку. У четырёх событий, ближайших к текущей плоскости времени, — парящие
 подписи с заголовком и датой; при наведении узел увеличивается, подпись
-подсвечивается, отдельных hover-тултипов нет. На фоне туман, звёздная пыль и
+подсвечивается, отдельных hover-тултипов нет. При наведении также белая
+полоса-прогресс проходит по потомкам узла сверху вниз — поколение за поколением,
+с мягким огоньком на фронте; родитель и сиблинги не подсвечиваются. Решение —
+[ADR 022](docs/decisions/022-hover-cascade-fill.md). На фоне туман, звёздная пыль и
 виньетка; ось времени линейна по дням: `z` события считается из его даты и общего
 диапазона. Год для метки читается прямо с оси в плоскости, куда смотрит камера, а
 сам billboard с годом ставится на 1 января этого года по той же формуле. Поэтому
@@ -245,8 +248,9 @@ npm run dev   # http://localhost:5174
 [ADR 015](docs/decisions/015-event-focus-window.md),
 [ADR 016](docs/decisions/016-inertial-timeline-scroll.md),
 [ADR 017](docs/decisions/017-axis-derived-year-label.md),
-[ADR 018](docs/decisions/018-flat-grouped-graph-mode.md) и
-[ADR 020](docs/decisions/020-overlay-camera-lock.md).
+[ADR 018](docs/decisions/018-flat-grouped-graph-mode.md),
+[ADR 020](docs/decisions/020-overlay-camera-lock.md) и
+[ADR 022](docs/decisions/022-hover-cascade-fill.md).
 
 
 ## Документация
@@ -272,3 +276,4 @@ npm run dev   # http://localhost:5174
 - [ADR 019 — Вложения событий в общем S3](docs/decisions/019-attachments-shared-s3.md)
 - [ADR 020 — Блокировка камеры при открытых оверлеях](docs/decisions/020-overlay-camera-lock.md)
 - [ADR 021 — Авторское описание события](docs/decisions/021-event-description-field.md)
+- [ADR 022 — Каскадная заливка связей при наведении](docs/decisions/022-hover-cascade-fill.md)
