@@ -279,29 +279,36 @@ mod tests {
         pool
     }
 
-    async fn insert_event(pool: &SqlitePool, title: &str, raw_content: &str) -> Uuid {
+    async fn insert_event(
+        pool: &SqlitePool,
+        title: &str,
+        raw_content: &str,
+        description: Option<&str>,
+    ) -> Uuid {
         let id = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO memory_events (id, occurred_at, occurred_until, ingested_at, source, \
-             source_ref, title, raw_content, payload, entity_refs) \
-             VALUES (?, ?, NULL, ?, 'test', NULL, ?, ?, '{}', '[]')",
+             source_ref, title, raw_content, description, payload, entity_refs) \
+             VALUES (?, ?, NULL, ?, 'test', NULL, ?, ?, ?, '{}', '[]')",
         )
         .bind(id)
         .bind(Utc::now())
         .bind(Utc::now())
         .bind(title)
         .bind(raw_content)
+        .bind(description)
         .execute(pool)
         .await
         .expect("event insert succeeds");
 
         sqlx::query(
-            "INSERT INTO memory_events_fts (event_id, title, raw_content, entity_refs) \
-             VALUES (?, ?, ?, '')",
+            "INSERT INTO memory_events_fts (event_id, title, raw_content, entity_refs, description) \
+             VALUES (?, ?, ?, '', ?)",
         )
         .bind(id.hyphenated().to_string())
         .bind(title)
         .bind(raw_content)
+        .bind(description.unwrap_or(""))
         .execute(pool)
         .await
         .expect("fts insert succeeds");
@@ -336,8 +343,8 @@ mod tests {
     #[tokio::test]
     async fn lexical_candidates_find_matching_event() {
         let pool = test_pool().await;
-        let kafka = insert_event(&pool, "Kafka E2E", "smoke").await;
-        let unrelated = insert_event(&pool, "Doctor", "appointment").await;
+        let kafka = insert_event(&pool, "Kafka E2E", "smoke", None).await;
+        let unrelated = insert_event(&pool, "Doctor", "appointment", None).await;
 
         let candidates = lexical_candidates(&pool, "Kafka")
             .await
@@ -345,6 +352,18 @@ mod tests {
 
         assert_eq!(candidates, vec![kafka]);
         assert!(!candidates.contains(&unrelated));
+    }
+
+    #[tokio::test]
+    async fn lexical_candidates_match_description_terms() {
+        let pool = test_pool().await;
+        let event = insert_event(&pool, "Kafka E2E", "smoke", Some("discussed retries")).await;
+
+        let candidates = lexical_candidates(&pool, "retries")
+            .await
+            .expect("lexical search succeeds");
+
+        assert_eq!(candidates, vec![event]);
     }
 
     #[tokio::test]

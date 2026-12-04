@@ -35,6 +35,8 @@ pub(crate) struct UpsertResult {
     pub(crate) outcome: ApplyOutcome,
     /// Whether the title or raw content changed, making the embedding stale.
     pub(crate) content_changed: bool,
+    /// User-authored description already stored for the event, if any.
+    pub(crate) description: Option<String>,
 }
 
 /// Inserts or updates a memory event and its lexical index row.
@@ -54,8 +56,8 @@ pub(crate) async fn upsert_event(
     let preset_tag_id = preset_tag_id(payload);
 
     let mut transaction = pool.begin().await?;
-    let existing: Option<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT id, title, raw_content FROM memory_events \
+    let existing: Option<(Uuid, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, title, raw_content, description FROM memory_events \
          WHERE source = ? AND source_ref = ? LIMIT 1",
     )
     .bind(message.source.as_str())
@@ -63,8 +65,8 @@ pub(crate) async fn upsert_event(
     .fetch_optional(&mut *transaction)
     .await?;
 
-    let (event_id, outcome, content_changed) = match existing {
-        Some((id, old_title, old_raw_content)) => {
+    let (event_id, outcome, content_changed, description) = match existing {
+        Some((id, old_title, old_raw_content, description)) => {
             sqlx::query(
                 "UPDATE memory_events SET occurred_at = ?, occurred_until = ?, title = ?, \
                  raw_content = ?, payload = ?, entity_refs = ? WHERE id = ?",
@@ -87,7 +89,7 @@ pub(crate) async fn upsert_event(
                 ApplyOutcome::Unchanged
             };
 
-            (id, outcome, changed)
+            (id, outcome, changed, description)
         }
         None => {
             let id = Uuid::now_v7();
@@ -110,7 +112,7 @@ pub(crate) async fn upsert_event(
             .execute(&mut *transaction)
             .await?;
 
-            (id, ApplyOutcome::Inserted, true)
+            (id, ApplyOutcome::Inserted, true, None)
         }
     };
 
@@ -122,13 +124,14 @@ pub(crate) async fn upsert_event(
         .execute(&mut *transaction)
         .await?;
     sqlx::query(
-        "INSERT INTO memory_events_fts (event_id, title, raw_content, entity_refs) \
-         VALUES (?, ?, ?, ?)",
+        "INSERT INTO memory_events_fts (event_id, title, raw_content, entity_refs, description) \
+         VALUES (?, ?, ?, ?, ?)",
     )
     .bind(event_id_text.as_str())
     .bind(message.schedule.title.as_str())
     .bind(message.raw_content.as_str())
     .bind(fts_entity_refs.as_str())
+    .bind(description.as_deref().unwrap_or(""))
     .execute(&mut *transaction)
     .await?;
 
@@ -138,6 +141,7 @@ pub(crate) async fn upsert_event(
         event_id,
         outcome,
         content_changed,
+        description,
     })
 }
 
@@ -397,6 +401,49 @@ mod tests {
             .await
             .expect("fts count succeeds");
         assert_eq!(fts_rows, 1);
+    }
+
+    #[tokio::test]
+    async fn upsert_preserves_user_description_and_reindexes_it() {
+        let pool = test_pool().await;
+        let event = message(ScheduleEventType::Created, ScheduleStatus::Active);
+        let payload = serde_json::json!({});
+        let stored = upsert_event(&pool, &event, &payload)
+            .await
+            .expect("insert succeeds");
+
+        sqlx::query("UPDATE memory_events SET description = 'user note' WHERE id = ?")
+            .bind(stored.event_id)
+            .execute(&pool)
+            .await
+            .expect("description update succeeds");
+
+        let mut updated = event.clone();
+        updated.event_type = ScheduleEventType::Updated;
+        updated.schedule.title = "Renamed".to_owned();
+        let result = upsert_event(&pool, &updated, &payload)
+            .await
+            .expect("update succeeds");
+
+        assert_eq!(result.outcome, ApplyOutcome::Updated);
+        assert_eq!(result.description.as_deref(), Some("user note"));
+
+        let from_db: Option<String> =
+            sqlx::query_scalar("SELECT description FROM memory_events WHERE id = ?")
+                .bind(stored.event_id)
+                .fetch_one(&pool)
+                .await
+                .expect("description lookup succeeds");
+        assert_eq!(from_db.as_deref(), Some("user note"));
+
+        let hits: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM memory_events_fts WHERE memory_events_fts MATCH ?",
+        )
+        .bind("\"note\"")
+        .fetch_one(&pool)
+        .await
+        .expect("fts count succeeds");
+        assert_eq!(hits, 1);
     }
 
     #[tokio::test]

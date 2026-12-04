@@ -1,5 +1,6 @@
-import { X } from 'lucide-react'
-import { useSetEventTag } from '../api/mutations'
+import { Pencil, X } from 'lucide-react'
+import { useState } from 'react'
+import { useSetEventDescription, useSetEventTag } from '../api/mutations'
 import { useEventDetail, useTags } from '../api/queries'
 import { formatEventTime } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
@@ -23,7 +24,7 @@ export function DetailsPanel({ eventId, onClose, onNewChild }: DetailsPanelProps
           <X size={14} />
         </button>
       </div>
-      <EventDetailsContent eventId={eventId} onNewChild={onNewChild} heading />
+      <EventDetailsContent key={eventId} eventId={eventId} onNewChild={onNewChild} heading />
     </aside>
   )
 }
@@ -44,6 +45,9 @@ export function EventDetailsContent({
   const detail = useEventDetail(eventId)
   const tags = useTags()
   const setTag = useSetEventTag()
+  const setDescription = useSetEventDescription()
+  const [editingDescription, setEditingDescription] = useState(false)
+  const [descriptionDraft, setDescriptionDraft] = useState('')
   const event = detail.data
   const selectedTagId =
     setTag.isPending && setTag.variables ? (setTag.variables.tagId ?? '') : (event?.tag?.id ?? '')
@@ -56,6 +60,19 @@ export function EventDetailsContent({
   }
   if (!event) {
     return null
+  }
+
+  const startDescriptionEdit = () => {
+    setDescription.reset()
+    setDescriptionDraft(event.description ?? '')
+    setEditingDescription(true)
+  }
+
+  const saveDescription = () => {
+    setDescription.mutate(
+      { id: event.id, description: descriptionDraft.trim() || null },
+      { onSuccess: () => setEditingDescription(false) },
+    )
   }
 
   return (
@@ -83,6 +100,69 @@ export function EventDetailsContent({
       )}
 
       <p className="details__content">{event.raw_content}</p>
+
+      {editingDescription ? (
+        <div className="details__description-editor">
+          <label className="field">
+            <span className="field__label">Description</span>
+            <textarea
+              value={descriptionDraft}
+              onChange={(changeEvent) => setDescriptionDraft(changeEvent.target.value)}
+              rows={4}
+              autoFocus
+              disabled={setDescription.isPending}
+            />
+          </label>
+          <div className="details__description-actions">
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={saveDescription}
+              disabled={setDescription.isPending}
+            >
+              {setDescription.isPending ? 'Saving…' : 'Save'}
+            </button>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => setEditingDescription(false)}
+              disabled={setDescription.isPending}
+            >
+              Cancel
+            </button>
+          </div>
+          {setDescription.isError && (
+            <p className="details__error" role="alert">
+              {setDescription.error instanceof Error
+                ? setDescription.error.message
+                : 'Could not save the description.'}
+            </p>
+          )}
+        </div>
+      ) : event.description ? (
+        <div className="details__section">
+          <div className="details__section-head">
+            <h4 className="details__section-title">Description</h4>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={startDescriptionEdit}
+              aria-label="Edit description"
+            >
+              <Pencil size={14} />
+            </button>
+          </div>
+          <p className="details__content details__description">{event.description}</p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="link-button details__add-description"
+          onClick={startDescriptionEdit}
+        >
+          Add description
+        </button>
+      )}
 
       <dl className="details__facts">
         <div>

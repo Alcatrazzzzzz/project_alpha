@@ -28,6 +28,7 @@ export function CreateEventDialog({
   const createEvent = useCreateEvent()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
   const [start, setStart] = useState(() => toDateTimeLocal(new Date()))
   const [end, setEnd] = useState('')
   const [tagId, setTagId] = useState('')
@@ -100,6 +101,7 @@ export function CreateEventDialog({
         title: trimmedTitle,
         occurred_at: occurredAt.toISOString(),
         occurred_until: occurredUntil,
+        description: description.trim() || null,
         tag_id: resolvedTagId,
         parent_id: parentId,
       })
@@ -186,6 +188,17 @@ export function CreateEventDialog({
                 maxLength={200}
                 autoFocus
                 placeholder="What happened?"
+                disabled={locked}
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label">Description (optional)</span>
+              <textarea
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                rows={3}
+                placeholder="Any details worth remembering"
                 disabled={locked}
               />
             </label>

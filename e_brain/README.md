@@ -118,6 +118,17 @@ legacy `.doc` и прочие форматы доступны только дл�
 запрос деградирует до лексического поиска. Решение —
 [ADR 005](docs/decisions/005-hybrid-memory-search.md).
 
+## Описание события
+
+У события есть необязательное поле `description` — свободный текст, авторский в
+e_brain. Синхронизация расписания его не перезаписывает. Поле задаётся при создании
+(`POST /events`, диалог `New event`), меняется или очищается через
+`PATCH /events/{id}/description` с телом `{ "description": string | null }`
+(ответ `204`, пустая строка сохраняется как `NULL`). В карточке события — секция
+`Description` с кнопкой правки. Описание участвует в hybrid-поиске: отдельная
+колонка FTS5 и часть текста, который кодируется моделью. Решение —
+[ADR 021](docs/decisions/021-event-description-field.md).
+
 ## Граф событий
 
 События связываются отношением child-parent (DAG) в таблице `memory_event_edges`.
@@ -260,3 +271,4 @@ npm run dev   # http://localhost:5174
 - [ADR 018 — Плоская карта памяти со сгруппированными областями](docs/decisions/018-flat-grouped-graph-mode.md)
 - [ADR 019 — Вложения событий в общем S3](docs/decisions/019-attachments-shared-s3.md)
 - [ADR 020 — Блокировка камеры при открытых оверлеях](docs/decisions/020-overlay-camera-lock.md)
+- [ADR 021 — Авторское описание события](docs/decisions/021-event-description-field.md)

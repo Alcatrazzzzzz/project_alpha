@@ -9,7 +9,7 @@ use crate::kafka::producer::{self, ACK_SOURCE, ScheduleAck};
 use crate::kafka::store::{self, ApplyOutcome};
 use crate::shared::embedding::Embedder;
 use crate::shared::error::AppError;
-use crate::shared::models::MemoryEmbedding;
+use crate::shared::indexing::refresh_embedding;
 use crate::shared::state::AppState;
 
 /// Kind of change published by the scheduler.
@@ -163,6 +163,7 @@ pub(crate) async fn apply_schedule_event(
             result.event_id,
             &message.schedule.title,
             &message.raw_content,
+            result.description.as_deref(),
         )
         .await;
     }
@@ -201,49 +202,6 @@ fn validate(message: &ScheduleEventMessage) -> Result<(), AppError> {
     }
 
     Ok(())
-}
-
-/// Recomputes the derived embedding after a content change, best-effort.
-async fn refresh_embedding(
-    pool: &SqlitePool,
-    embedder: &Embedder,
-    event_id: Uuid,
-    title: &str,
-    raw_content: &str,
-) {
-    let passage = format!("{title}\n\n{raw_content}");
-    match embedder.embed_document(passage).await {
-        Ok(vector) => {
-            let embedding = MemoryEmbedding {
-                memory_event_id: event_id,
-                model: embedder.model_id().to_owned(),
-                vector,
-            };
-            if let Err(error) = sqlx::query(
-                "INSERT INTO memory_embeddings (memory_event_id, model, vector) VALUES (?, ?, ?) \
-                 ON CONFLICT(memory_event_id, model) DO UPDATE SET vector = excluded.vector",
-            )
-            .bind(event_id)
-            .bind(embedder.model_id())
-            .bind(embedding.vector_blob())
-            .execute(pool)
-            .await
-            {
-                tracing::warn!(
-                    event_id = %event_id,
-                    %error,
-                    "schedule event stored, but the embedding could not be persisted"
-                );
-            }
-        }
-        Err(error) => {
-            tracing::warn!(
-                event_id = %event_id,
-                %error,
-                "schedule event stored, but the embedding could not be computed"
-            );
-        }
-    }
 }
 
 #[cfg(test)]

@@ -933,6 +933,46 @@ body {
   border-top: var(--border-width) solid var(--color-border-neutral);
 }
 
+.details__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.details__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.details__section-title {
+  margin: 0;
+  font-size: var(--font-group-label-size);
+  font-weight: var(--font-weight-control);
+  color: var(--color-text-muted);
+}
+
+.details__description {
+  color: var(--color-text-secondary);
+}
+
+.details__description-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.details__description-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.details__add-description {
+  align-self: flex-start;
+}
+
 .details__facts div {
   display: flex;
   justify-content: space-between;
@@ -1298,6 +1338,7 @@ body {
 
 .field input,
 .field select,
+.field textarea,
 .tag-editor input {
   min-height: var(--control-height-sm);
   padding: 0 var(--space-3);
@@ -1310,8 +1351,16 @@ body {
 }
 
 .field input,
+.field textarea,
 .tag-editor input {
   width: 100%;
+}
+
+.field textarea {
+  min-height: 72px;
+  padding: var(--space-2) var(--space-3);
+  line-height: 1.5;
+  resize: vertical;
 }
 
 .field select {
@@ -1324,6 +1373,7 @@ body {
 
 .field input:focus-visible,
 .field select:focus-visible,
+.field textarea:focus-visible,
 .tag-editor input:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;

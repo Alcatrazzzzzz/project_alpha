@@ -100,6 +100,9 @@ changes to Kafka, and there is no direct access to `memory.db`.
 - **Local AI.** Embeddings via fastembed-rs with the `multilingual-e5-small` model
   (384 `f32`), computed locally without cloud APIs.
 - **Hybrid search.** FTS5 plus cosine over embeddings for `/search`.
+- **User-authored description.** Each event may carry an optional free-form
+  `description` owned by e_brain; schedule sync never overwrites it, and hybrid search
+  indexes it.
 - **Schedule sync.** Consumes schedule changes from Kafka, upserts by
   `source + source_ref`, and acknowledges them in `schedule.sync`.
 - **Attachments.** Images, PDF, DOCX, and audio attached to events; schedule
@@ -139,6 +142,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [018](e_brain/docs/decisions/018-flat-grouped-graph-mode.md) | Flat memory map with grouped regions |
 | [019](e_brain/docs/decisions/019-attachments-shared-s3.md) | Event attachments in shared S3 |
 | [020](e_brain/docs/decisions/020-overlay-camera-lock.md) | Overlays lock the 3D camera |
+| [021](e_brain/docs/decisions/021-event-description-field.md) | User-authored event description |
 
 ### Stack
 

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { deleteAttachment, uploadAttachment } from './attachments'
-import { createEvent, setEventTag } from './events'
+import { createEvent, setEventDescription, setEventTag } from './events'
 import { createTag } from './tags'
 
 function useInvalidateMemory() {
@@ -44,6 +44,19 @@ export function useSetEventTag() {
       setEventTag(id, tagId),
     onSuccess: (_result, variables) => {
       invalidate()
+      void client.invalidateQueries({ queryKey: ['event', variables.id] })
+    },
+  })
+}
+
+/** Changes or clears one event's description. */
+export function useSetEventDescription() {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ id, description }: { id: string; description: string | null }) =>
+      setEventDescription(id, description),
+    onSuccess: (_result, variables) => {
       void client.invalidateQueries({ queryKey: ['event', variables.id] })
     },
   })

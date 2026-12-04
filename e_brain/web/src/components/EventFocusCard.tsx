@@ -397,7 +397,7 @@ export function EventFocusCard({
                 {tag.name}
               </span>
             )}
-            <EventDetailsContent eventId={eventId} onNewChild={onNewChild} />
+            <EventDetailsContent key={eventId} eventId={eventId} onNewChild={onNewChild} />
           </div>
         </div>
       </section>

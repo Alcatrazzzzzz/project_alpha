@@ -31,6 +31,8 @@ pub(crate) struct EventDetail {
     pub(crate) title: String,
     /// Original content, stored verbatim.
     pub(crate) raw_content: String,
+    /// Free-form user description, or `None` when absent.
+    pub(crate) description: Option<String>,
     /// Structured, source-specific data.
     pub(crate) payload: serde_json::Value,
     /// References to entities this event belongs to.
@@ -52,6 +54,7 @@ struct DetailRow {
     source_ref: Option<String>,
     title: String,
     raw_content: String,
+    description: Option<String>,
     payload: serde_json::Value,
     entity_refs: String,
     tag_id: Option<String>,
@@ -83,6 +86,7 @@ impl DetailRow {
             source_ref: self.source_ref,
             title: self.title,
             raw_content: self.raw_content,
+            description: self.description,
             payload: self.payload,
             entity_refs,
             tag,
@@ -110,7 +114,7 @@ async fn load_event(pool: &SqlitePool, event_id: Uuid) -> Result<EventDetail, Ap
         r#"
         SELECT event.id, event.occurred_at, event.occurred_until, event.ingested_at,
                event.source, event.source_ref, event.title, event.raw_content,
-               event.payload, event.entity_refs, event.tag_id,
+               event.description, event.payload, event.entity_refs, event.tag_id,
                tag.name AS tag_name, tag.color AS tag_color, tag.preset AS tag_preset
         FROM memory_events event
         LEFT JOIN memory_tags tag ON tag.id = event.tag_id
@@ -150,12 +154,16 @@ mod tests {
         pool
     }
 
-    async fn insert_event(pool: &SqlitePool, tag_id: Option<&str>) -> Uuid {
+    async fn insert_event(
+        pool: &SqlitePool,
+        tag_id: Option<&str>,
+        description: Option<&str>,
+    ) -> Uuid {
         let id = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO memory_events (id, occurred_at, occurred_until, ingested_at, source, \
-             source_ref, title, raw_content, payload, entity_refs, tag_id) \
-             VALUES (?, ?, NULL, ?, 'test', 'ref', 'title', 'content', ?, ?, ?)",
+             source_ref, title, raw_content, description, payload, entity_refs, tag_id) \
+             VALUES (?, ?, NULL, ?, 'test', 'ref', 'title', 'content', ?, ?, ?, ?)",
         )
         .bind(id)
         .bind(
@@ -164,6 +172,7 @@ mod tests {
                 .expect("valid datetime"),
         )
         .bind(Utc::now())
+        .bind(description)
         .bind(serde_json::json!({ "schedule": { "kind": "Task" } }))
         .bind("[\"entity:one\"]")
         .bind(tag_id)
@@ -177,13 +186,14 @@ mod tests {
     #[tokio::test]
     async fn returns_full_event_with_tag() {
         let pool = test_pool().await;
-        let id = insert_event(&pool, Some("event")).await;
+        let id = insert_event(&pool, Some("event"), None).await;
 
         let detail = load_event(&pool, id).await.expect("event loads");
 
         assert_eq!(detail.id, id);
         assert_eq!(detail.title, "title");
         assert_eq!(detail.raw_content, "content");
+        assert_eq!(detail.description, None);
         assert_eq!(detail.source, "test");
         assert_eq!(detail.source_ref.as_deref(), Some("ref"));
         assert_eq!(detail.entity_refs, vec!["entity:one".to_owned()]);
@@ -202,11 +212,21 @@ mod tests {
     #[tokio::test]
     async fn untagged_event_has_no_tag() {
         let pool = test_pool().await;
-        let id = insert_event(&pool, None).await;
+        let id = insert_event(&pool, None, None).await;
 
         let detail = load_event(&pool, id).await.expect("event loads");
 
         assert!(detail.tag.is_none());
+    }
+
+    #[tokio::test]
+    async fn returns_description() {
+        let pool = test_pool().await;
+        let id = insert_event(&pool, None, Some("free text")).await;
+
+        let detail = load_event(&pool, id).await.expect("event loads");
+
+        assert_eq!(detail.description.as_deref(), Some("free text"));
     }
 
     #[tokio::test]

@@ -23,6 +23,8 @@ pub(crate) struct MemoryEvent {
     pub(crate) title: String,
     /// Original content, stored verbatim and never rewritten.
     pub(crate) raw_content: String,
+    /// Free-form user description; owned by this service.
+    pub(crate) description: Option<String>,
     /// Structured, source-specific data.
     pub(crate) payload: serde_json::Value,
     /// References to entities this event belongs to, such as `habit:running`.

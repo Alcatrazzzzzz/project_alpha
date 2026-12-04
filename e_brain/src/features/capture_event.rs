@@ -9,6 +9,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 use crate::shared::error::AppError;
+use crate::shared::indexing::embedding_passage;
 use crate::shared::models::{MemoryEmbedding, MemoryEvent};
 use crate::shared::state::AppState;
 
@@ -27,6 +28,9 @@ pub(crate) struct CreateEventRequest {
     pub(crate) title: String,
     /// Original content, stored verbatim.
     pub(crate) raw_content: String,
+    /// Free-form description; blank input stores no description.
+    #[serde(default)]
+    pub(crate) description: Option<String>,
     /// Structured, source-specific data.
     pub(crate) payload: serde_json::Value,
     /// References to entities this event belongs to.
@@ -94,6 +98,7 @@ pub(crate) async fn capture_event(
         source_ref: request.source_ref,
         title: request.title,
         raw_content: request.raw_content,
+        description: normalize_description(request.description),
         payload: request.payload,
         entity_refs: request.entity_refs,
         tag_id: request.tag_id,
@@ -102,7 +107,11 @@ pub(crate) async fn capture_event(
     persist_event(&state.db, &event, parent_id).await?;
     tracing::info!(event_id = %event.id, "memory event stored");
 
-    let passage = format!("{}\n\n{}", event.title, event.raw_content);
+    let passage = embedding_passage(
+        &event.title,
+        &event.raw_content,
+        event.description.as_deref(),
+    );
     match state.embedder.embed_document(passage).await {
         Ok(vector) => {
             let embedding = MemoryEmbedding {
@@ -133,6 +142,12 @@ pub(crate) async fn capture_event(
     ))
 }
 
+/// Trims the description and stores a blank one as absent.
+fn normalize_description(raw: Option<String>) -> Option<String> {
+    raw.map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
 /// Inserts the event, its parent edge, and its FTS row in one transaction.
 async fn persist_event(
     pool: &SqlitePool,
@@ -151,9 +166,9 @@ async fn persist_event(
         r#"
         INSERT INTO memory_events (
             id, occurred_at, occurred_until, ingested_at,
-            source, source_ref, title, raw_content, payload, entity_refs, tag_id
+            source, source_ref, title, raw_content, description, payload, entity_refs, tag_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
     .bind(event.id)
@@ -164,6 +179,7 @@ async fn persist_event(
     .bind(event.source_ref.as_deref())
     .bind(event.title.as_str())
     .bind(event.raw_content.as_str())
+    .bind(event.description.as_deref())
     .bind(&event.payload)
     .bind(entity_refs_json)
     .bind(event.tag_id.as_deref())
@@ -172,14 +188,15 @@ async fn persist_event(
 
     sqlx::query(
         r#"
-        INSERT INTO memory_events_fts (event_id, title, raw_content, entity_refs)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO memory_events_fts (event_id, title, raw_content, entity_refs, description)
+        VALUES (?, ?, ?, ?, ?)
         "#,
     )
     .bind(event_id_text)
     .bind(event.title.as_str())
     .bind(event.raw_content.as_str())
     .bind(fts_entity_refs)
+    .bind(event.description.as_deref().unwrap_or(""))
     .execute(&mut *transaction)
     .await?;
 
@@ -234,6 +251,9 @@ async fn insert_embedding(pool: &SqlitePool, embedding: &MemoryEmbedding) -> Res
 mod tests {
     use super::*;
     use chrono::TimeZone;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    use crate::db;
 
     fn sample_request() -> CreateEventRequest {
         CreateEventRequest {
@@ -246,6 +266,7 @@ mod tests {
             source_ref: None,
             title: "title".to_owned(),
             raw_content: "content".to_owned(),
+            description: None,
             payload: serde_json::json!({}),
             entity_refs: Vec::new(),
             tag_id: None,
@@ -272,5 +293,62 @@ mod tests {
         request.source = "   ".to_owned();
 
         assert!(matches!(request.validate(), Err(AppError::BadRequest(_))));
+    }
+
+    #[test]
+    fn normalizes_blank_description_to_none() {
+        assert_eq!(
+            normalize_description(Some("  note  ".to_owned())),
+            Some("note".to_owned())
+        );
+        assert_eq!(normalize_description(Some("   ".to_owned())), None);
+        assert_eq!(normalize_description(Some(String::new())), None);
+        assert_eq!(normalize_description(None), None);
+    }
+
+    #[tokio::test]
+    async fn persists_description_and_indexes_it() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory sqlite connects");
+        db::migrate(&pool).await.expect("migrations apply");
+
+        let event = MemoryEvent {
+            id: Uuid::now_v7(),
+            occurred_at: Utc::now(),
+            occurred_until: None,
+            ingested_at: Utc::now(),
+            source: "test".to_owned(),
+            source_ref: None,
+            title: "title".to_owned(),
+            raw_content: "content".to_owned(),
+            description: Some("hidden detail".to_owned()),
+            payload: serde_json::json!({}),
+            entity_refs: Vec::new(),
+            tag_id: None,
+        };
+
+        persist_event(&pool, &event, None)
+            .await
+            .expect("event persists");
+
+        let stored: Option<String> =
+            sqlx::query_scalar("SELECT description FROM memory_events WHERE id = ?")
+                .bind(event.id)
+                .fetch_one(&pool)
+                .await
+                .expect("description query succeeds");
+        assert_eq!(stored.as_deref(), Some("hidden detail"));
+
+        let indexed: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM memory_events_fts WHERE memory_events_fts MATCH ?",
+        )
+        .bind("\"detail\"")
+        .fetch_one(&pool)
+        .await
+        .expect("fts query succeeds");
+        assert_eq!(indexed, 1);
     }
 }

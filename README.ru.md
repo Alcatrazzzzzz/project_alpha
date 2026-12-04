@@ -100,6 +100,9 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 - **Локальный AI.** Embeddings через fastembed-rs с моделью `multilingual-e5-small`
   (384 `f32`), считаются локально, без облачных API.
 - **Hybrid-поиск.** FTS5 плюс cosine по embeddings для `/search`.
+- **Авторское описание.** У каждого события может быть необязательное свободное поле
+  `description`, которым владеет e_brain; синхронизация расписания его не перезаписывает,
+  а hybrid-поиск его учитывает.
 - **Синхронизация расписания.** Принимает изменения Schedule из Kafka, делает upsert
   по `source + source_ref` и подтверждает их в `schedule.sync`.
 - **Вложения.** Изображения, PDF, DOCX и аудио, приложенные к событиям; вложения
@@ -139,6 +142,7 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 | [018](e_brain/docs/decisions/018-flat-grouped-graph-mode.md) | Плоская карта памяти со сгруппированными областями |
 | [019](e_brain/docs/decisions/019-attachments-shared-s3.md) | Вложения событий в общем S3 |
 | [020](e_brain/docs/decisions/020-overlay-camera-lock.md) | Оверлеи блокируют камеру 3D-графа |
+| [021](e_brain/docs/decisions/021-event-description-field.md) | Авторское описание события |
 
 ### Стек
 

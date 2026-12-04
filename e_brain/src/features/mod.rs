@@ -8,5 +8,6 @@ pub(crate) mod graph;
 pub(crate) mod health;
 pub(crate) mod link_events;
 pub(crate) mod search_memory;
+pub(crate) mod set_event_description;
 pub(crate) mod set_event_tag;
 pub(crate) mod tags;
