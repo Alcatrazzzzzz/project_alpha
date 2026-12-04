@@ -61,7 +61,7 @@ const WHEEL_MOMENTUM = 0.055
 const WHEEL_FRICTION = 0.9
 
 /** Year marks sit slightly below the axis, like the reference timeline. */
-const YEAR_OFFSET_Y = -60
+const YEAR_OFFSET_Y = -10
 /** World height of the year billboard, before perspective. */
 const YEAR_LABEL_HEIGHT = 220
 /** Width-to-height ratio shared by every year texture. */
