@@ -114,6 +114,8 @@ pub(crate) async fn upsert_event(
         }
     };
 
+    sync_scheduler_attachments(&mut transaction, event_id, message).await?;
+
     let event_id_text = event_id.hyphenated().to_string();
     sqlx::query("DELETE FROM memory_events_fts WHERE event_id = ?")
         .bind(event_id_text.as_str())
@@ -149,6 +151,24 @@ pub(crate) async fn delete_event(
     message: &ScheduleEventMessage,
 ) -> Result<ApplyOutcome, AppError> {
     if is_historical(&message.schedule) {
+        let existing: Option<(Uuid,)> = sqlx::query_as(
+            "SELECT id FROM memory_events WHERE source = ? AND source_ref = ? LIMIT 1",
+        )
+        .bind(message.source.as_str())
+        .bind(message.source_ref.as_str())
+        .fetch_optional(pool)
+        .await?;
+
+        if let Some((event_id,)) = existing {
+            // The scheduler deletes the objects with the entry; mirrored metadata is stale.
+            sqlx::query(
+                "DELETE FROM memory_attachments WHERE memory_event_id = ? AND owner = 'scheduler'",
+            )
+            .bind(event_id)
+            .execute(pool)
+            .await?;
+        }
+
         tracing::info!(
             source_ref = %message.source_ref,
             "keeping historical memory event after delete"
@@ -180,6 +200,49 @@ pub(crate) async fn delete_event(
 
     transaction.commit().await?;
     Ok(ApplyOutcome::Deleted)
+}
+
+/// Replaces scheduler-owned attachments with the snapshot, if the producer sent them.
+///
+/// `None` means an older producer omitted the field; existing mirror rows stay intact.
+async fn sync_scheduler_attachments(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    event_id: Uuid,
+    message: &ScheduleEventMessage,
+) -> Result<(), AppError> {
+    let Some(attachments) = &message.schedule.attachments else {
+        return Ok(());
+    };
+
+    sqlx::query("DELETE FROM memory_attachments WHERE memory_event_id = ? AND owner = 'scheduler'")
+        .bind(event_id)
+        .execute(&mut **transaction)
+        .await?;
+
+    let schedule_id = message.schedule.id.simple().to_string();
+    for attachment in attachments {
+        let storage_key = format!("schedules/{schedule_id}/{}", attachment.id.simple());
+        sqlx::query(
+            "INSERT INTO memory_attachments (id, memory_event_id, file_name, content_type, \
+             size_bytes, storage_key, owner, status, created_at) \
+             VALUES (?, ?, ?, ?, ?, ?, 'scheduler', 'ready', ?) \
+             ON CONFLICT(id) DO UPDATE SET memory_event_id = excluded.memory_event_id, \
+             file_name = excluded.file_name, content_type = excluded.content_type, \
+             size_bytes = excluded.size_bytes, storage_key = excluded.storage_key, \
+             owner = 'scheduler', status = 'ready', created_at = excluded.created_at",
+        )
+        .bind(attachment.id)
+        .bind(event_id)
+        .bind(attachment.file_name.as_str())
+        .bind(attachment.content_type.as_str())
+        .bind(attachment.size_bytes)
+        .bind(storage_key.as_str())
+        .bind(attachment.created_at)
+        .execute(&mut **transaction)
+        .await?;
+    }
+
+    Ok(())
 }
 
 /// Whether the event must survive deletion in the memory service.
@@ -242,6 +305,7 @@ mod tests {
                 occurred_at,
                 occurred_until: None,
                 completed_at: None,
+                attachments: None,
             },
         }
     }
@@ -379,5 +443,133 @@ mod tests {
 
         assert_eq!(outcome, ApplyOutcome::KeptHistorical);
         assert_eq!(row_count(&pool).await, 1);
+    }
+
+    fn attachment(id: Uuid) -> crate::kafka::schedule_event::ScheduleAttachmentSnapshot {
+        crate::kafka::schedule_event::ScheduleAttachmentSnapshot {
+            id,
+            file_name: format!("file-{id}.png"),
+            content_type: "image/png".to_owned(),
+            size_bytes: 3,
+            created_at: Utc::now(),
+        }
+    }
+
+    async fn attachment_count(pool: &SqlitePool, owner: &str) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM memory_attachments WHERE owner = ?")
+            .bind(owner)
+            .fetch_one(pool)
+            .await
+            .expect("attachment count succeeds")
+    }
+
+    #[tokio::test]
+    async fn upsert_mirrors_scheduler_attachments() {
+        let pool = test_pool().await;
+        let mut event = message(ScheduleEventType::Updated, ScheduleStatus::Active);
+        let first = attachment(Uuid::now_v7());
+        event.schedule.attachments = Some(vec![first.clone()]);
+
+        let stored = upsert_event(&pool, &event, &serde_json::json!({}))
+            .await
+            .expect("upsert succeeds");
+
+        assert_eq!(attachment_count(&pool, "scheduler").await, 1);
+        let storage_key: String =
+            sqlx::query_scalar("SELECT storage_key FROM memory_attachments WHERE id = ?")
+                .bind(first.id)
+                .fetch_one(&pool)
+                .await
+                .expect("storage key query succeeds");
+        assert_eq!(
+            storage_key,
+            format!(
+                "schedules/{}/{}",
+                event.schedule.id.simple(),
+                first.id.simple()
+            )
+        );
+        let event_id: Uuid =
+            sqlx::query_scalar("SELECT memory_event_id FROM memory_attachments WHERE id = ?")
+                .bind(first.id)
+                .fetch_one(&pool)
+                .await
+                .expect("event id query succeeds");
+        assert_eq!(event_id, stored.event_id);
+    }
+
+    #[tokio::test]
+    async fn upsert_replaces_mirror_but_keeps_e_brain_attachments() {
+        let pool = test_pool().await;
+        let mut event = message(ScheduleEventType::Updated, ScheduleStatus::Active);
+        let first = attachment(Uuid::now_v7());
+        let second = attachment(Uuid::now_v7());
+        event.schedule.attachments = Some(vec![first.clone(), second]);
+
+        let stored = upsert_event(&pool, &event, &serde_json::json!({}))
+            .await
+            .expect("first upsert succeeds");
+
+        let own_id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO memory_attachments (id, memory_event_id, file_name, content_type, \
+             size_bytes, storage_key, owner, status, created_at) \
+             VALUES (?, ?, 'own.txt', 'text/plain', 1, ?, 'e_brain', 'ready', ?)",
+        )
+        .bind(own_id)
+        .bind(stored.event_id)
+        .bind(format!(
+            "memory/{}/{}",
+            stored.event_id.simple(),
+            own_id.simple()
+        ))
+        .bind(Utc::now())
+        .execute(&pool)
+        .await
+        .expect("e_brain attachment insert succeeds");
+
+        event.schedule.attachments = Some(vec![first]);
+        upsert_event(&pool, &event, &serde_json::json!({}))
+            .await
+            .expect("second upsert succeeds");
+
+        assert_eq!(attachment_count(&pool, "scheduler").await, 1);
+        assert_eq!(attachment_count(&pool, "e_brain").await, 1);
+    }
+
+    #[tokio::test]
+    async fn historical_delete_removes_only_mirrored_attachments() {
+        let pool = test_pool().await;
+        let mut event = message(ScheduleEventType::Updated, ScheduleStatus::Archived);
+        event.schedule.attachments = Some(vec![attachment(Uuid::now_v7())]);
+
+        let stored = upsert_event(&pool, &event, &serde_json::json!({}))
+            .await
+            .expect("upsert succeeds");
+
+        let own_id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO memory_attachments (id, memory_event_id, file_name, content_type, \
+             size_bytes, storage_key, owner, status, created_at) \
+             VALUES (?, ?, 'own.txt', 'text/plain', 1, ?, 'e_brain', 'ready', ?)",
+        )
+        .bind(own_id)
+        .bind(stored.event_id)
+        .bind(format!(
+            "memory/{}/{}",
+            stored.event_id.simple(),
+            own_id.simple()
+        ))
+        .bind(Utc::now())
+        .execute(&pool)
+        .await
+        .expect("e_brain attachment insert succeeds");
+
+        let outcome = delete_event(&pool, &event).await.expect("delete succeeds");
+
+        assert_eq!(outcome, ApplyOutcome::KeptHistorical);
+        assert_eq!(row_count(&pool).await, 1);
+        assert_eq!(attachment_count(&pool, "scheduler").await, 0);
+        assert_eq!(attachment_count(&pool, "e_brain").await, 1);
     }
 }

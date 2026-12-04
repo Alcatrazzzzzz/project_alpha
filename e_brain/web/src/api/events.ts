@@ -1,3 +1,4 @@
+import { parseAttachments, type Attachment } from './attachments'
 import {
   readJsonResponse,
   readNullableString,
@@ -19,6 +20,7 @@ export interface EventDetail {
   payload: unknown
   entity_refs: string[]
   tag: Tag | null
+  attachments: Attachment[]
 }
 
 export interface CreateEventInput {
@@ -55,6 +57,7 @@ export function parseEventDetail(payload: unknown): EventDetail {
     payload: record.payload,
     entity_refs: readStringArray(record, 'entity_refs'),
     tag: parseNullableTag(record.tag),
+    attachments: parseAttachments(record.attachments),
   }
 }
 

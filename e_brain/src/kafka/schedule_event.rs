@@ -57,6 +57,22 @@ pub(crate) struct ScheduleEventMessage {
     pub(crate) schedule: ScheduleSnapshot,
 }
 
+/// Ready attachment published with a schedule snapshot.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScheduleAttachmentSnapshot {
+    /// Identifier of the attachment inside the scheduler.
+    pub(crate) id: Uuid,
+    /// Original file name shown to the user.
+    pub(crate) file_name: String,
+    /// MIME type of the file.
+    pub(crate) content_type: String,
+    /// File size in bytes.
+    pub(crate) size_bytes: i64,
+    /// When the attachment was added.
+    pub(crate) created_at: DateTime<Utc>,
+}
+
 /// Schedule fields needed to store and delete a memory event.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,6 +89,9 @@ pub(crate) struct ScheduleSnapshot {
     pub(crate) occurred_until: Option<DateTime<Utc>>,
     /// Completion instant in UTC, when a task was completed.
     pub(crate) completed_at: Option<DateTime<Utc>>,
+    /// Ready attachments; `None` when an older producer omits the field.
+    #[serde(default)]
+    pub(crate) attachments: Option<Vec<ScheduleAttachmentSnapshot>>,
 }
 
 /// Parses and applies one Kafka message, then confirms it back to the scheduler.
@@ -292,5 +311,26 @@ mod tests {
         message.source_ref = Uuid::now_v7().to_string();
 
         assert!(matches!(validate(&message), Err(AppError::BadRequest(_))));
+    }
+
+    #[test]
+    fn parses_attachments_and_tolerates_old_messages() {
+        let mut value: serde_json::Value = serde_json::from_str(SAMPLE).expect("sample json");
+        value["schedule"]["attachments"] = serde_json::json!([{
+            "id": "01934b7e-3a7d-7f7a-9b0e-1f2a3b4c5d6f",
+            "fileName": "photo.png",
+            "contentType": "image/png",
+            "sizeBytes": 123,
+            "createdAt": "2026-12-01T10:00:00+00:00"
+        }]);
+
+        let message: ScheduleEventMessage = serde_json::from_value(value).expect("message parses");
+        let attachments = message.schedule.attachments.expect("attachments present");
+        assert_eq!(attachments.len(), 1);
+        assert_eq!(attachments[0].file_name, "photo.png");
+        assert_eq!(attachments[0].size_bytes, 123);
+
+        let old: ScheduleEventMessage = serde_json::from_str(SAMPLE).expect("old message parses");
+        assert!(old.schedule.attachments.is_none());
     }
 }

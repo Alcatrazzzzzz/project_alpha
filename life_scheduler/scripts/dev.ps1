@@ -14,6 +14,47 @@ $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet) { $dotnet = 'C:\Program Files\dotnet\dotnet.exe' }
 
+# Dev-хранилище — MinIO из корневого compose.yaml. Креды читает стандартная цепочка AWS SDK.
+if (-not $env:AWS_ACCESS_KEY_ID) { $env:AWS_ACCESS_KEY_ID = 'minioadmin' }
+if (-not $env:AWS_SECRET_ACCESS_KEY) { $env:AWS_SECRET_ACCESS_KEY = 'minioadmin' }
+
+$s3Ready = $false
+try {
+  $s3Client = [System.Net.Sockets.TcpClient]::new()
+  $s3Client.Connect('127.0.0.1', 9000)
+  $s3Client.Dispose()
+  $s3Ready = $true
+} catch {
+  # Хранилище может быть ещё не запущено — API работает, но вложения не загрузятся.
+}
+if (-not $s3Ready -and -not $CheckOnly) {
+  $docker = (Get-Command docker -ErrorAction SilentlyContinue).Source
+  if ($docker) {
+    Write-Host 'S3-хранилище не запущено — запускаю docker compose up -d из корня репозитория.' -ForegroundColor Yellow
+    Push-Location (Split-Path -Parent $root)
+    try {
+      & $docker compose up -d
+      for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        Start-Sleep -Seconds 1
+        try {
+          $probe = [System.Net.Sockets.TcpClient]::new()
+          $probe.Connect('127.0.0.1', 9000)
+          $probe.Dispose()
+          $s3Ready = $true
+          break
+        } catch {
+          # Контейнер ещё стартует.
+        }
+      }
+    } finally {
+      Pop-Location
+    }
+  }
+}
+if (-not $s3Ready) {
+  Write-Host 'S3-хранилище недоступно: выполните docker compose up -d в корне репозитория. Загрузка вложений будет недоступна.' -ForegroundColor Yellow
+}
+
 $modelsRoot = Join-Path $root 'src\LifeScheduler.Api\models'
 $whisperModel = Join-Path $modelsRoot 'ggml-small-q8_0.bin'
 $onnxModelDir = Join-Path $modelsRoot 'phi-4-mini-onnx-cpu-int4'

@@ -13,6 +13,16 @@ const event = {
   payload: { manual: true },
   entity_refs: ['project:e_brain'],
   tag: { id: 'task', name: 'Task', color: '#d97757', preset: true },
+  attachments: [
+    {
+      id: 'attachment-1',
+      file_name: 'photo.png',
+      content_type: 'image/png',
+      size_bytes: 1234,
+      owner: 'e_brain',
+      created_at: '2026-11-29T10:02:00Z',
+    },
+  ],
 }
 
 describe('parseEventDetail', () => {
@@ -25,6 +35,7 @@ describe('parseEventDetail', () => {
       source_ref: null,
       entity_refs: ['project:e_brain'],
       tag: { id: 'task', name: 'Task' },
+      attachments: [{ id: 'attachment-1', owner: 'e_brain' }],
     })
   })
 
@@ -36,5 +47,12 @@ describe('parseEventDetail', () => {
     expect(() => parseEventDetail({ ...event, title: 1 })).toThrow()
     expect(() => parseEventDetail({ ...event, entity_refs: 'x' })).toThrow()
     expect(() => parseEventDetail({ ...event, tag: { id: 'task' } })).toThrow()
+    expect(() => parseEventDetail({ ...event, attachments: 'x' })).toThrow()
+    expect(() =>
+      parseEventDetail({
+        ...event,
+        attachments: [{ ...event.attachments[0], owner: 'other' }],
+      }),
+    ).toThrow()
   })
 })

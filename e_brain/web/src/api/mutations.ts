@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { deleteAttachment, uploadAttachment } from './attachments'
 import { createEvent, setEventTag } from './events'
 import { createTag } from './tags'
 
@@ -44,6 +45,32 @@ export function useSetEventTag() {
     onSuccess: (_result, variables) => {
       invalidate()
       void client.invalidateQueries({ queryKey: ['event', variables.id] })
+    },
+  })
+}
+
+/** Uploads one file and refreshes the event card. */
+export function useUploadAttachment(eventId: string) {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (file: File) => uploadAttachment(eventId, file),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['event', eventId] })
+    },
+  })
+}
+
+/** Deletes an e_brain-owned attachment and drops its cached URLs. */
+export function useDeleteAttachment(eventId: string) {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (attachmentId: string) => deleteAttachment(eventId, attachmentId),
+    onSuccess: async () => {
+      // Let the card drop the deleted tile first, then discard its cached URLs.
+      await client.invalidateQueries({ queryKey: ['event', eventId] })
+      client.removeQueries({ queryKey: ['attachment-url', eventId] })
     },
   })
 }

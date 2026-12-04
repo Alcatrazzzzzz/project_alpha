@@ -1,9 +1,10 @@
 import { X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { uploadAttachment, validateAttachmentFiles } from '../api/attachments'
 import { useCreateEvent, useCreateTag } from '../api/mutations'
 import type { TagSummary } from '../api/tags'
-import { toDateTimeLocal } from '../lib/format'
+import { formatFileSize, toDateTimeLocal } from '../lib/format'
 
 interface CreateEventDialogProps {
   parentId: string | null
@@ -23,6 +24,7 @@ export function CreateEventDialog({
 }: CreateEventDialogProps) {
   const createTag = useCreateTag()
   const createEvent = useCreateEvent()
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
   const [start, setStart] = useState(() => toDateTimeLocal(new Date()))
   const [end, setEnd] = useState('')
@@ -30,8 +32,12 @@ export function CreateEventDialog({
   const [addingTag, setAddingTag] = useState(false)
   const [tagName, setTagName] = useState('')
   const [tagColor, setTagColor] = useState(DEFAULT_TAG_COLOR)
+  const [files, setFiles] = useState<File[]>([])
+  const [createdId, setCreatedId] = useState<string | null>(null)
+  const [uploadingName, setUploadingName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const busy = createTag.isPending || createEvent.isPending
+  const busy = createTag.isPending || createEvent.isPending || uploadingName !== null
+  const locked = createdId !== null
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
@@ -46,6 +52,12 @@ export function CreateEventDialog({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    if (createdId) {
+      onCreated(createdId)
+      return
+    }
+
     setError(null)
 
     const trimmedTitle = title.trim()
@@ -68,6 +80,8 @@ export function CreateEventDialog({
       occurredUntil = until.toISOString()
     }
 
+    let eventId: string | null = null
+
     try {
       let resolvedTagId = tagId || null
       if (addingTag) {
@@ -79,17 +93,55 @@ export function CreateEventDialog({
         const tag = await createTag.mutateAsync({ name, color: tagColor })
         resolvedTagId = tag.id
       }
-      const id = await createEvent.mutateAsync({
+
+      eventId = await createEvent.mutateAsync({
         title: trimmedTitle,
         occurred_at: occurredAt.toISOString(),
         occurred_until: occurredUntil,
         tag_id: resolvedTagId,
         parent_id: parentId,
       })
-      onCreated(id)
+      setCreatedId(eventId)
+
+      for (const file of files) {
+        setUploadingName(file.name)
+        await uploadAttachment(eventId, file)
+      }
+
+      setUploadingName(null)
+      onCreated(eventId)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save the event.')
+      setUploadingName(null)
+      const message = cause instanceof Error ? cause.message : 'Could not save the event.'
+      setError(
+        eventId
+          ? `Event created, but a file failed to upload: ${message} Open the event to add it from the card.`
+          : message,
+      )
     }
+  }
+
+  const addFiles = (list: FileList | null) => {
+    if (!list || list.length === 0) {
+      return
+    }
+
+    const next = [...files, ...Array.from(list)]
+    const validation = validateAttachmentFiles(next, [])
+    if (validation) {
+      setError(validation)
+      return
+    }
+
+    setFiles(next)
+    setError(null)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
+  const removeFile = (index: number) => {
+    setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))
   }
 
   return (
@@ -132,6 +184,7 @@ export function CreateEventDialog({
                 maxLength={200}
                 autoFocus
                 placeholder="What happened?"
+                disabled={locked}
               />
             </label>
 
@@ -142,6 +195,7 @@ export function CreateEventDialog({
                   type="datetime-local"
                   value={start}
                   onChange={(event) => setStart(event.target.value)}
+                  disabled={locked}
                 />
               </label>
               <label className="field">
@@ -150,6 +204,7 @@ export function CreateEventDialog({
                   type="datetime-local"
                   value={end}
                   onChange={(event) => setEnd(event.target.value)}
+                  disabled={locked}
                 />
               </label>
             </div>
@@ -164,12 +219,14 @@ export function CreateEventDialog({
                     maxLength={64}
                     placeholder="Tag name"
                     aria-label="New tag name"
+                    disabled={locked}
                   />
                   <input
                     type="color"
                     value={tagColor}
                     onChange={(event) => setTagColor(event.target.value)}
                     aria-label="New tag color"
+                    disabled={locked}
                   />
                   <button
                     type="button"
@@ -178,13 +235,18 @@ export function CreateEventDialog({
                       setAddingTag(false)
                       setTagName('')
                     }}
+                    disabled={busy || locked}
                   >
                     Cancel
                   </button>
                 </div>
               ) : (
                 <div className="field-inline">
-                  <select value={tagId} onChange={(event) => setTagId(event.target.value)}>
+                  <select
+                    value={tagId}
+                    onChange={(event) => setTagId(event.target.value)}
+                    disabled={locked}
+                  >
                     <option value="">Untagged</option>
                     {tags.map((tag) => (
                       <option key={tag.id} value={tag.id}>
@@ -196,11 +258,63 @@ export function CreateEventDialog({
                     type="button"
                     className="link-button"
                     onClick={() => setAddingTag(true)}
+                    disabled={busy || locked}
                   >
                     New tag
                   </button>
                 </div>
               )}
+            </div>
+
+            <div className="field">
+              <span className="field__label">Files (optional)</span>
+
+              {files.length > 0 && (
+                <ul className="staged-files">
+                  {files.map((file, index) => (
+                    <li key={`${file.name}-${index}`} className="staged-file">
+                      <span className="staged-file__name">{file.name}</span>
+                      <span className="staged-file__size">
+                        {formatFileSize(file.size)}
+                      </span>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => removeFile(index)}
+                        disabled={busy || locked}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(event) => addFiles(event.target.files)}
+              />
+
+              <div className="staged-files__actions">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={busy || locked}
+                >
+                  Add files
+                </button>
+                {uploadingName && (
+                  <span className="modal__note">Uploading {uploadingName}…</span>
+                )}
+              </div>
+
+              <p className="modal__note">
+                Images, PDF, DOCX, or audio; up to 25 MiB each, 10 files and 100 MiB total.
+              </p>
             </div>
 
             {error && (
@@ -212,11 +326,26 @@ export function CreateEventDialog({
 
           <div className="modal__actions">
             <button type="button" className="button" onClick={onClose} disabled={busy}>
-              Cancel
+              {locked ? 'Close' : 'Cancel'}
             </button>
-            <button type="submit" className="button button--primary" disabled={busy}>
-              {busy ? 'Saving…' : 'Create event'}
-            </button>
+            {locked ? (
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={() => {
+                  if (createdId) {
+                    onCreated(createdId)
+                  }
+                }}
+                disabled={busy}
+              >
+                Open event
+              </button>
+            ) : (
+              <button type="submit" className="button button--primary" disabled={busy}>
+                {uploadingName ? `Uploading ${uploadingName}…` : busy ? 'Saving…' : 'Create event'}
+              </button>
+            )}
           </div>
         </form>
       </div>

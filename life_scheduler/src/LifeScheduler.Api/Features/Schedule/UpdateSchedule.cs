@@ -111,8 +111,10 @@ public static class UpdateSchedule
         entry.Status = isPast ? ScheduleStatus.Archived : ScheduleStatus.Active;
         entry.ArchivedAt = isPast ? entry.ArchivedAt ?? time.GetUtcNow() : null;
 
+        var attachments =
+            await ScheduleEventMessageFactory.LoadAttachmentsAsync(db, entry.Id, ct);
         var message = ScheduleEventMessageFactory.Create(
-            ScheduleEventType.Updated, entry, time.GetUtcNow(), time.LocalTimeZone);
+            ScheduleEventType.Updated, entry, attachments, time.GetUtcNow(), time.LocalTimeZone);
         entry.LastPublishedEventId = message.EventId;
         // Изменённая версия ещё не сохранена в памяти — маркер снимается до ack.
         entry.MemorySyncedAt = null;

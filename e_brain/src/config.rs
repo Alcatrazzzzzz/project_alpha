@@ -17,6 +17,53 @@ const DEFAULT_EMBEDDING_MODEL: &str = "multilingual-e5-small";
 const DEFAULT_BIND_ADDR: &str = "127.0.0.1:8081";
 /// Default directory with the built web UI used when `WEB_DIST_DIR` is not set.
 const DEFAULT_WEB_DIST_DIR: &str = "web/dist";
+/// Default S3 region used when `S3_REGION` is not set.
+const DEFAULT_S3_REGION: &str = "us-east-1";
+
+/// S3-compatible storage settings for event attachments.
+#[derive(Debug, Clone)]
+pub(crate) struct StorageConfig {
+    /// Custom endpoint, such as `http://localhost:9000` for MinIO.
+    pub(crate) endpoint: Option<String>,
+    /// Region used for request signing.
+    pub(crate) region: String,
+    /// Bucket shared with the scheduler.
+    pub(crate) bucket: String,
+    /// Explicit access key; falls back to the standard AWS chain when unset.
+    pub(crate) access_key_id: Option<String>,
+    /// Explicit secret key; falls back to the standard AWS chain when unset.
+    pub(crate) secret_access_key: Option<String>,
+    /// Whether to address the bucket as a path segment (required by MinIO).
+    pub(crate) force_path_style: bool,
+}
+
+impl StorageConfig {
+    /// Reads S3 settings from the environment; `None` when `S3_BUCKET` is unset.
+    fn from_env() -> Option<Self> {
+        let bucket = env::var("S3_BUCKET").ok()?.trim().to_owned();
+        if bucket.is_empty() {
+            return None;
+        }
+
+        Some(Self {
+            endpoint: env::var("S3_ENDPOINT")
+                .ok()
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty()),
+            region: env::var("S3_REGION").unwrap_or_else(|_| DEFAULT_S3_REGION.to_owned()),
+            bucket,
+            access_key_id: env::var("S3_ACCESS_KEY_ID")
+                .ok()
+                .filter(|value| !value.trim().is_empty()),
+            secret_access_key: env::var("S3_SECRET_ACCESS_KEY")
+                .ok()
+                .filter(|value| !value.trim().is_empty()),
+            force_path_style: env::var("S3_FORCE_PATH_STYLE")
+                .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true"))
+                .unwrap_or(true),
+        })
+    }
+}
 
 /// Service configuration read from the environment.
 #[derive(Debug)]
@@ -33,11 +80,13 @@ pub(crate) struct Config {
     pub(crate) web_dist_dir: PathBuf,
     /// Kafka consumer settings.
     pub(crate) kafka: KafkaConfig,
+    /// Attachment storage; `None` disables attachment endpoints.
+    pub(crate) storage: Option<StorageConfig>,
 }
 
 impl Config {
-    /// Reads `DATABASE_URL`, `EMBEDDING_MODEL`, `BIND_ADDR`, and `WEB_DIST_DIR`
-    /// from the environment.
+    /// Reads `DATABASE_URL`, `EMBEDDING_MODEL`, `BIND_ADDR`, `WEB_DIST_DIR`, and the
+    /// `S3_*` attachment settings from the environment.
     ///
     /// # Errors
     ///
@@ -65,6 +114,7 @@ impl Config {
             bind_addr,
             web_dist_dir: PathBuf::from(web_dist_dir),
             kafka: KafkaConfig::from_env(),
+            storage: StorageConfig::from_env(),
         })
     }
 }

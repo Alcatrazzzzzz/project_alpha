@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useSetEventTag } from '../api/mutations'
 import { useEventDetail, useTags } from '../api/queries'
 import { formatEventTime } from '../lib/format'
+import { AttachmentGrid } from './AttachmentGrid'
 
 interface DetailsPanelProps {
   eventId: string
@@ -102,6 +103,8 @@ export function EventDetailsContent({
           ))}
         </ul>
       )}
+
+      <AttachmentGrid eventId={event.id} attachments={event.attachments} />
 
       <label className="field">
         <span className="field__label">Tag</span>

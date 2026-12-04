@@ -30,8 +30,51 @@ if (-not $env:KAFKA_BROKERS) { $env:KAFKA_BROKERS = 'localhost:9092' }
 if (-not $env:KAFKA_TOPIC) { $env:KAFKA_TOPIC = 'schedule.events' }
 if (-not $env:KAFKA_SYNC_TOPIC) { $env:KAFKA_SYNC_TOPIC = 'schedule.sync' }
 if (-not $env:KAFKA_GROUP_ID) { $env:KAFKA_GROUP_ID = 'e_brain' }
+if (-not $env:S3_ENDPOINT) { $env:S3_ENDPOINT = 'http://localhost:9000' }
+if (-not $env:S3_REGION) { $env:S3_REGION = 'us-east-1' }
+if (-not $env:S3_BUCKET) { $env:S3_BUCKET = 'life-data' }
+if (-not $env:S3_ACCESS_KEY_ID) { $env:S3_ACCESS_KEY_ID = 'minioadmin' }
+if (-not $env:S3_SECRET_ACCESS_KEY) { $env:S3_SECRET_ACCESS_KEY = 'minioadmin' }
+if (-not $env:S3_FORCE_PATH_STYLE) { $env:S3_FORCE_PATH_STYLE = 'true' }
 if (-not $env:RUST_LOG) { $env:RUST_LOG = 'info' }
 $env:BIND_ADDR = $BindAddr
+
+$s3Ready = $false
+try {
+  $s3Client = [System.Net.Sockets.TcpClient]::new()
+  $s3Client.Connect('127.0.0.1', 9000)
+  $s3Client.Dispose()
+  $s3Ready = $true
+} catch {
+  # Хранилище может быть ещё не запущено — сервис работает, но без вложений.
+}
+if (-not $s3Ready -and -not $CheckOnly) {
+  $docker = (Get-Command docker -ErrorAction SilentlyContinue).Source
+  if ($docker) {
+    Write-Host 'S3-хранилище не запущено — запускаю docker compose up -d из корня репозитория.' -ForegroundColor Yellow
+    Push-Location (Split-Path -Parent $root)
+    try {
+      & $docker compose up -d
+      for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        Start-Sleep -Seconds 1
+        try {
+          $probe = [System.Net.Sockets.TcpClient]::new()
+          $probe.Connect('127.0.0.1', 9000)
+          $probe.Dispose()
+          $s3Ready = $true
+          break
+        } catch {
+          # Контейнер ещё стартует.
+        }
+      }
+    } finally {
+      Pop-Location
+    }
+  }
+}
+if (-not $s3Ready) {
+  Write-Host 'S3-хранилище недоступно: выполните docker compose up -d в корне репозитория. Загрузка файлов будет недоступна.' -ForegroundColor Yellow
+}
 
 $port = [int]($BindAddr -replace '^.*:', '')
 $cacheDir = if ($env:FASTEMBED_CACHE_DIR) { $env:FASTEMBED_CACHE_DIR } else { Join-Path $root '.fastembed_cache' }

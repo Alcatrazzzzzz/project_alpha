@@ -65,6 +65,52 @@ Consumer делает upsert по `source + source_ref`, поэтому повт
 
 Сборка `rdkafka` требует CMake (librdkafka собирается локально).
 
+## Вложения и S3
+
+Метаданные вложений лежат в `memory_attachments`, сами файлы — в S3-совместимом бакете,
+общем с LifeScheduler. В dev хранилище поднимает RustFS (S3-совместимый сервер) из
+корневого `compose.yaml`: API `http://localhost:9000`, консоль `http://localhost:9001`,
+бакет `life-data`. С таким же успехом можно указать MinIO или другой S3-совместимый
+сервер.
+
+```bash
+docker compose up -d
+```
+
+`scripts/dev.ps1` проверяет порт `9000` и сам запускает `docker compose up -d`, если
+хранилище ещё не поднято.
+
+| Переменная | По умолчанию |
+|---|---|
+| `S3_ENDPOINT` | `http://localhost:9000` |
+| `S3_REGION` | `us-east-1` |
+| `S3_BUCKET` | `life-data` |
+| `S3_ACCESS_KEY_ID` | `minioadmin` |
+| `S3_SECRET_ACCESS_KEY` | `minioadmin` |
+| `S3_FORCE_PATH_STYLE` | `true` |
+
+Если `S3_BUCKET` не задан, сервис работает без вложений: их эндпоинты отвечают 503,
+`/health` показывает `"storage": "disabled"`. Загрузка — presigned PUT напрямую в S3
+с последующим confirm и HEAD-проверкой; предпросмотр и плеер получают presigned GET
+с `inline`-заголовками. Лимиты: 25 МиБ на файл, 10 файлов и 100 МиБ на событие
+(считаются только файлы, загруженные в e_brain).
+
+Вложения записей расписания приходят из Kafka-снимка и доступны только для чтения
+(`owner = "scheduler"`); загруженные здесь файлы (`owner = "e_brain"`) в LifeScheduler
+не публикуются. Ключи: `schedules/{scheduleId}/{attachmentId}` у планировщика и
+`memory/{eventId}/{attachmentId}` у e_brain. Решение —
+[ADR 019](docs/decisions/019-attachments-shared-s3.md).
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/events/{id}/attachments` | создать тикет на загрузку |
+| `POST` | `/events/{id}/attachments/{attachmentId}/confirm` | подтвердить объект |
+| `GET` | `/events/{id}/attachments/{attachmentId}/url?disposition=inline` | presigned URL |
+| `DELETE` | `/events/{id}/attachments/{attachmentId}` | удалить файл e_brain |
+
+Предпросмотр поддерживает изображения (кроме HEIC/TIFF/BMP), PDF, DOCX и аудио;
+legacy `.doc` и прочие форматы доступны только для скачивания.
+
 ## Поиск
 
 `GET /search?q=<текст>&limit=<n>` — hybrid-поиск: FTS5 с `bm25` и косинус по
@@ -208,3 +254,4 @@ npm run dev   # http://localhost:5174
 - [ADR 016 — Инерционный скролл и темп таймлайна](docs/decisions/016-inertial-timeline-scroll.md)
 - [ADR 017 — Метка года от день-линейной оси времени](docs/decisions/017-axis-derived-year-label.md)
 - [ADR 018 — Плоская карта памяти со сгруппированными областями](docs/decisions/018-flat-grouped-graph-mode.md)
+- [ADR 019 — Вложения событий в общем S3](docs/decisions/019-attachments-shared-s3.md)

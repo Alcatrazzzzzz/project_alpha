@@ -40,6 +40,46 @@ public sealed class ScheduleEventPublishingTests
         Assert.Contains("Kafka E2E", message.RawContent);
         Assert.Contains("2026-12-01 10:00-11:00", message.RawContent);
         Assert.Contains("smoke", message.RawContent);
+        Assert.Empty(message.Schedule.Attachments);
+    }
+
+    [Fact]
+    public async Task ConfirmAttachment_PublishesUpdatedEventWithReadyAttachments()
+    {
+        using var factory = new ScheduleApiFactory(Now);
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+
+        var id = await ScheduleTestHelpers.CreateEntryAsync(client, "С вложением", Today);
+        var attachmentId = await ScheduleTestHelpers.UploadAndConfirmAsync(
+            client, id, "photo.png", "image/png", [1, 2, 3]);
+
+        var updated = factory.EventPublisher.Messages.Last();
+        Assert.Equal("updated", updated.EventType);
+        var attachment = Assert.Single(updated.Schedule.Attachments);
+        Assert.Equal(attachmentId, attachment.Id);
+        Assert.Equal("photo.png", attachment.FileName);
+        Assert.Equal("image/png", attachment.ContentType);
+        Assert.Equal(3, attachment.SizeBytes);
+    }
+
+    [Fact]
+    public async Task DeleteAttachment_PublishesUpdatedEventWithoutIt()
+    {
+        using var factory = new ScheduleApiFactory(Now);
+        factory.InitializeDatabase();
+        var client = factory.CreateClient();
+
+        var id = await ScheduleTestHelpers.CreateEntryAsync(client, "С вложением", Today);
+        var attachmentId = await ScheduleTestHelpers.UploadAndConfirmAsync(
+            client, id, "photo.png", "image/png", [1, 2, 3]);
+
+        var response = await client.DeleteAsync($"/api/schedules/{id}/attachments/{attachmentId}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var updated = factory.EventPublisher.Messages.Last();
+        Assert.Equal("updated", updated.EventType);
+        Assert.Empty(updated.Schedule.Attachments);
     }
 
     [Fact]

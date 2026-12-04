@@ -20,6 +20,8 @@ pub(crate) struct HealthResponse {
     pub(crate) embedding_model: String,
     /// Kafka consumer status.
     pub(crate) kafka: &'static str,
+    /// Attachment storage status.
+    pub(crate) storage: &'static str,
 }
 
 /// `GET /health` — reports database and Kafka availability.
@@ -29,6 +31,11 @@ pub(crate) async fn health(State(state): State<AppState>) -> (StatusCode, Json<H
         "connected"
     } else {
         "error"
+    };
+    let storage = if state.storage.is_some() {
+        "ok"
+    } else {
+        "disabled"
     };
 
     let (status_code, status, database) = if database_available {
@@ -45,6 +52,7 @@ pub(crate) async fn health(State(state): State<AppState>) -> (StatusCode, Json<H
             database,
             embedding_model: state.embedder.model_id().to_owned(),
             kafka,
+            storage,
         }),
     )
 }

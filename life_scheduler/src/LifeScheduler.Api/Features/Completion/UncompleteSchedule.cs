@@ -43,8 +43,10 @@ public static class UncompleteSchedule
             entry.Status = missed ? ScheduleStatus.Archived : ScheduleStatus.Active;
             entry.ArchivedAt = missed ? entry.ArchivedAt ?? time.GetUtcNow() : null;
 
+            var attachments =
+                await ScheduleEventMessageFactory.LoadAttachmentsAsync(db, entry.Id, ct);
             message = ScheduleEventMessageFactory.Create(
-                ScheduleEventType.Uncompleted, entry, time.GetUtcNow(), time.LocalTimeZone);
+                ScheduleEventType.Uncompleted, entry, attachments, time.GetUtcNow(), time.LocalTimeZone);
             entry.LastPublishedEventId = message.EventId;
             entry.MemorySyncedAt = null;
         }

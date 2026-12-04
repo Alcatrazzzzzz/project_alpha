@@ -1,4 +1,5 @@
 using LifeScheduler.Api.Shared.Data;
+using LifeScheduler.Api.Shared.Kafka;
 using LifeScheduler.Api.Shared.Storage;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,8 @@ public static class ConfirmAttachment
         Guid attachmentId,
         LifeSchedulerDbContext db,
         IFileStorage storage,
+        IScheduleEventPublisher publisher,
+        TimeProvider time,
         ILogger<ScheduleEntry> logger,
         CancellationToken ct)
     {
@@ -54,6 +57,9 @@ public static class ConfirmAttachment
         attachment.SizeBytes = stored.SizeBytes;
         attachment.Status = AttachmentStatus.Ready;
         await db.SaveChangesAsync(ct);
+
+        await AttachmentPublishing.PublishUpdatedAsync(
+            id, db, publisher, time, logger, ct);
 
         return TypedResults.NoContent();
     }

@@ -7,6 +7,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
+use crate::features::attachments::{self, AttachmentView};
 use crate::shared::error::AppError;
 use crate::shared::models::MemoryTag;
 use crate::shared::state::AppState;
@@ -36,6 +37,8 @@ pub(crate) struct EventDetail {
     pub(crate) entity_refs: Vec<String>,
     /// Category of the event, or `None` when it is untagged.
     pub(crate) tag: Option<MemoryTag>,
+    /// Files attached to the event, newest last.
+    pub(crate) attachments: Vec<AttachmentView>,
 }
 
 /// Selected columns of a detail row joined with its tag.
@@ -83,6 +86,7 @@ impl DetailRow {
             payload: self.payload,
             entity_refs,
             tag,
+            attachments: Vec::new(),
         })
     }
 }
@@ -120,7 +124,10 @@ async fn load_event(pool: &SqlitePool, event_id: Uuid) -> Result<EventDetail, Ap
     let row =
         row.ok_or_else(|| AppError::NotFound(format!("memory event {event_id} does not exist")))?;
 
-    row.into_detail()
+    let mut detail = row.into_detail()?;
+    detail.attachments = attachments::load_for_event(pool, event_id).await?;
+
+    Ok(detail)
 }
 
 #[cfg(test)]

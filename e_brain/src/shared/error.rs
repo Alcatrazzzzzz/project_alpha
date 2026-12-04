@@ -16,6 +16,9 @@ pub(crate) enum AppError {
     /// The requested resource does not exist.
     #[error("not found: {0}")]
     NotFound(String),
+    /// The request conflicts with the current state.
+    #[error("conflict: {0}")]
+    Conflict(String),
     /// A database call failed.
     #[error(transparent)]
     Database(#[from] sqlx::Error),
@@ -43,6 +46,9 @@ pub(crate) enum AppError {
     /// A Kafka client operation failed.
     #[error("kafka error: {0}")]
     Kafka(String),
+    /// An object storage operation failed.
+    #[error("storage error: {0}")]
+    Storage(String),
 }
 
 impl IntoResponse for AppError {
@@ -50,6 +56,7 @@ impl IntoResponse for AppError {
         let (status, message) = match &self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message.clone()),
             Self::NotFound(message) => (StatusCode::NOT_FOUND, message.clone()),
+            Self::Conflict(message) => (StatusCode::CONFLICT, message.clone()),
             Self::Database(error @ (sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed)) => {
                 tracing::error!(error = %error, "database unavailable");
                 (
@@ -65,6 +72,13 @@ impl IntoResponse for AppError {
                 (
                     StatusCode::SERVICE_UNAVAILABLE,
                     "embedding service unavailable".to_owned(),
+                )
+            }
+            Self::Storage(_) => {
+                tracing::error!(error = %self, "storage service failed");
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "storage service unavailable".to_owned(),
                 )
             }
             other => {

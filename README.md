@@ -38,6 +38,9 @@ Each service is self-contained — its own sources, tests, documentation, and sc
   schedule is not applied to historical memory events.
 - **Acknowledgement.** After persisting an event, e_brain confirms it in
   `schedule.sync`, and the planner entry receives a synchronization mark.
+- **Shared attachment storage.** Files of both services live in one S3-compatible
+  bucket. The planner publishes ready attachment metadata in the same schedule
+  snapshot, and e_brain mirrors it read-only.
 - **Independent runtimes.** Each service starts and is tested on its own; the root
   `scripts/dev.ps1` orchestrates both for convenience.
 
@@ -99,6 +102,9 @@ changes to Kafka, and there is no direct access to `memory.db`.
 - **Hybrid search.** FTS5 plus cosine over embeddings for `/search`.
 - **Schedule sync.** Consumes schedule changes from Kafka, upserts by
   `source + source_ref`, and acknowledges them in `schedule.sync`.
+- **Attachments.** Images, PDF, DOCX, and audio attached to events; schedule
+  attachments are mirrored read-only from Kafka, e_brain files stay local. The
+  event card has a thumbnail grid, a preview dialog, and an audio player.
 - **Tags.** At most one tag per event — a category with a color for the graph and the
   legend; presets `Task`, `Event`, `Habit` plus custom tags.
 - **Graph.** child-parent links (a DAG without cycles), a whole-graph endpoint, and a
@@ -131,6 +137,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [016](e_brain/docs/decisions/016-inertial-timeline-scroll.md) | Inertial scrolling and timeline pacing |
 | [017](e_brain/docs/decisions/017-axis-derived-year-label.md) | Year label derived from the day-linear time axis |
 | [018](e_brain/docs/decisions/018-flat-grouped-graph-mode.md) | Flat memory map with grouped regions |
+| [019](e_brain/docs/decisions/019-attachments-shared-s3.md) | Event attachments in shared S3 |
 
 ### Stack
 
@@ -140,6 +147,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | Data | SQLite + SQLx 0.9: runtime queries, embedded migrations |
 | Local AI | fastembed-rs, `multilingual-e5-small` (384 `f32`) |
 | Kafka | rdkafka, topics `schedule.events` and `schedule.sync` |
+| Object storage | S3-compatible bucket shared with the planner |
 | Errors and logs | thiserror, tracing |
 | Frontend | React 19, TypeScript, Vite, TanStack Query (`web/`) |
 
@@ -154,13 +162,17 @@ changes to Kafka, and there is no direct access to `memory.db`.
 
 | Method | Route | Purpose |
 |---|---|---|
-| `GET` | `/health` | service and DB status, `kafka: connected \| error` |
+| `GET` | `/health` | service and DB status, storage, `kafka: connected \| error` |
 | `GET` | `/search?q&limit` | hybrid search: FTS5 + cosine over embeddings |
 | `GET` | `/tags` | tags with event counts |
 | `POST` | `/tags` | create a custom tag with a color |
 | `POST` | `/events` | save an event manually and compute its embedding |
 | `GET` | `/events/{id}` | full event card for the details panel |
 | `PATCH` | `/events/{id}/tag` | change or clear an event's tag |
+| `POST` | `/events/{id}/attachments` | create an attachment upload ticket |
+| `POST` | `/events/{id}/attachments/{attachmentId}/confirm` | confirm the uploaded object |
+| `GET` | `/events/{id}/attachments/{attachmentId}/url?disposition=inline\|attachment` | presigned URL |
+| `DELETE` | `/events/{id}/attachments/{attachmentId}` | delete an e_brain-owned file |
 | `POST` | `/events/{id}/children` | link existing events as children |
 | `GET` | `/events/{id}/graph?depth` | nodes and edges around an event for the graph |
 | `GET` | `/graph?from&to&limit` | the whole memory graph: nodes, edges, time range |
@@ -230,8 +242,9 @@ configuration — in [`life_scheduler/README.md`](life_scheduler/README.md).
   a dedicated progress page.
 - **History.** A background service moves past entries to the archive; they remain
   in the calendar and are available in the history section with server-side filters.
-- **Attachments.** Files attached to an entry: presigned upload directly to storage
-  (S3 or local disk in dev), preview for images, PDF, and DOCX.
+- **Attachments.** Files attached to an entry: presigned upload directly to the
+  shared S3 bucket (local disk in tests), preview for images, PDF, and DOCX; ready
+  attachments are published in the Kafka snapshot for e_brain to mirror.
 - **Voice assistant.** Local Whisper.net (STT) and Phi-4-mini ONNX (NLU):
   "mark the standup", "meeting with Anna tomorrow at 15:00", "call mom in an hour".
   Only safe actions are supported — deleting and modifying data by voice is
@@ -245,7 +258,7 @@ configuration — in [`life_scheduler/README.md`](life_scheduler/README.md).
 | Data | SQLite + EF Core 10, migrations |
 | Frontend | React 19, TypeScript (strict, no `any`), Vite, TanStack Query |
 | Local AI | Whisper.net (whisper.cpp) for STT; ONNX Runtime GenAI + Phi-4-mini for NLU |
-| File storage | `IFileStorage`: local disk (`App_Data/attachments`) or S3 |
+| File storage | `IFileStorage`: shared S3 bucket (RustFS in dev) or local disk in tests |
 | Tests | xUnit, Vitest, Playwright |
 
 ### Architecture
@@ -285,6 +298,7 @@ The frontend mirrors this structure: `src/Web/src/features/{feature}/` with `api
 | [019](life_scheduler/docs/decisions/019-entry-icons.md) | Icons for events, tasks, and habits |
 | [020](life_scheduler/docs/decisions/020-kafka-schedule-publishing.md) | Publishing Schedule changes to Kafka |
 | [021](life_scheduler/docs/decisions/021-schedule-memory-sync-ack.md) | Marking an entry as synchronized with memory |
+| [022](life_scheduler/docs/decisions/022-shared-s3-attachment-snapshots.md) | Shared S3 and attachment snapshots in Kafka |
 
 ### API
 

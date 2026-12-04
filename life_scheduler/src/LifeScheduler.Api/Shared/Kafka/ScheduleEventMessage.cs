@@ -1,5 +1,6 @@
 using System.Globalization;
 using LifeScheduler.Api.Shared.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace LifeScheduler.Api.Shared.Kafka;
 
@@ -21,6 +22,13 @@ public sealed record ScheduleEventMessage(
     string RawContent,
     ScheduleSnapshot Schedule);
 
+public sealed record ScheduleAttachmentSnapshot(
+    Guid Id,
+    string FileName,
+    string ContentType,
+    long SizeBytes,
+    DateTimeOffset CreatedAt);
+
 public sealed record ScheduleSnapshot(
     Guid Id,
     string Title,
@@ -38,15 +46,36 @@ public sealed record ScheduleSnapshot(
     DateTime? OccurredUntil,
     DateTimeOffset? CompletedAt,
     DateTimeOffset? ArchivedAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<ScheduleAttachmentSnapshot> Attachments);
 
 public static class ScheduleEventMessageFactory
 {
     public const string Source = "life_scheduler.schedule";
 
+    /// <summary>Готовые вложения записи в порядке добавления — для снимка в Kafka.</summary>
+    public static async Task<List<ScheduleAttachmentSnapshot>> LoadAttachmentsAsync(
+        LifeSchedulerDbContext db,
+        Guid scheduleId,
+        CancellationToken ct)
+    {
+        var rows = await db.Set<ScheduleAttachment>()
+            .AsNoTracking()
+            .Where(a => a.ScheduleEntryId == scheduleId && a.Status == AttachmentStatus.Ready)
+            .ToListAsync(ct);
+
+        // SQLite не сортирует DateTimeOffset в SQL — упорядочиваем в памяти.
+        return rows
+            .OrderBy(a => a.CreatedAt)
+            .Select(a => new ScheduleAttachmentSnapshot(
+                a.Id, a.FileName, a.ContentType, a.SizeBytes, a.CreatedAt))
+            .ToList();
+    }
+
     public static ScheduleEventMessage Create(
         ScheduleEventType type,
         ScheduleEntry entry,
+        IReadOnlyList<ScheduleAttachmentSnapshot> attachments,
         DateTimeOffset publishedAt,
         TimeZoneInfo localTimeZone)
     {
@@ -72,7 +101,8 @@ public static class ScheduleEventMessageFactory
             occurredUntil,
             entry.CompletedAt,
             entry.ArchivedAt,
-            entry.CreatedAt);
+            entry.CreatedAt,
+            attachments);
 
         return new ScheduleEventMessage(
             Guid.NewGuid(),

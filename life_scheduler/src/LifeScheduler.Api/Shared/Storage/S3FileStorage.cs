@@ -12,6 +12,11 @@ public sealed class S3FileStorage(IAmazonS3 client, IOptions<StorageOptions> opt
 
     private string Bucket => options.Value.S3.Bucket;
 
+    private Protocol PresignProtocol =>
+        options.Value.S3.ServiceUrl?.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true
+            ? Protocol.HTTP
+            : Protocol.HTTPS;
+
     public Task<UploadTicket> CreateUploadTicketAsync(
         Guid attachmentId,
         string storageKey,
@@ -26,6 +31,7 @@ public sealed class S3FileStorage(IAmazonS3 client, IOptions<StorageOptions> opt
             Verb = HttpVerb.PUT,
             Expires = expiresAt.UtcDateTime,
             ContentType = contentType,
+            Protocol = PresignProtocol,
         };
 
         var ticket = new UploadTicket(
@@ -51,6 +57,7 @@ public sealed class S3FileStorage(IAmazonS3 client, IOptions<StorageOptions> opt
             Key = storageKey,
             Verb = HttpVerb.GET,
             Expires = expiresAt.UtcDateTime,
+            Protocol = PresignProtocol,
             ResponseHeaderOverrides = new ResponseHeaderOverrides
             {
                 ContentDisposition = AttachmentContentDisposition.ForAttachment(fileName),

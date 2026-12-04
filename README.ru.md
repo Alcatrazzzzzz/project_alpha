@@ -38,6 +38,9 @@ embeddings и отдаёт hybrid-поиск с визуализацией гр�
   записи не применяется к историческим событиям памяти.
 - **Подтверждение.** После сохранения события e_brain подтверждает его в
   `schedule.sync`, и запись в планировщике получает отметку синхронизации.
+- **Общее хранилище вложений.** Файлы обоих сервисов живут в одном
+  S3-совместимом бакете. Планировщик публикует метаданные готовых вложений в том же
+  снимке расписания, а e_brain зеркалит их только для чтения.
 - **Независимые процессы.** Каждый сервис запускается и тестируется сам по себе;
   корневой `scripts/dev.ps1` поднимает оба для удобства.
 
@@ -99,6 +102,9 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 - **Hybrid-поиск.** FTS5 плюс cosine по embeddings для `/search`.
 - **Синхронизация расписания.** Принимает изменения Schedule из Kafka, делает upsert
   по `source + source_ref` и подтверждает их в `schedule.sync`.
+- **Вложения.** Изображения, PDF, DOCX и аудио, приложенные к событиям; вложения
+  расписания зеркалятся из Kafka только для чтения, файлы e_brain остаются локальными.
+  В карточке события — сетка миниатюр, предпросмотр и аудиоплеер.
 - **Теги.** У события не больше одного тега — категории с цветом для графа и легенды;
   пресеты `Task`, `Event`, `Habit` и кастомные теги.
 - **Граф.** Связи child-parent (DAG без циклов), эндпоинт всего графа и эндпоинт
@@ -131,6 +137,7 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 | [016](e_brain/docs/decisions/016-inertial-timeline-scroll.md) | Инерционный скролл и темп таймлайна |
 | [017](e_brain/docs/decisions/017-axis-derived-year-label.md) | Метка года от день-линейной оси времени |
 | [018](e_brain/docs/decisions/018-flat-grouped-graph-mode.md) | Плоская карта памяти со сгруппированными областями |
+| [019](e_brain/docs/decisions/019-attachments-shared-s3.md) | Вложения событий в общем S3 |
 
 ### Стек
 
@@ -140,6 +147,7 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 | Данные | SQLite + SQLx 0.9: runtime-запросы, встроенные миграции |
 | Локальный AI | fastembed-rs, `multilingual-e5-small` (384 `f32`) |
 | Kafka | rdkafka, топики `schedule.events` и `schedule.sync` |
+| Объектное хранилище | S3-совместимый бакет, общий с планировщиком |
 | Ошибки и логи | thiserror, tracing |
 | Фронтенд | React 19, TypeScript, Vite, TanStack Query (`web/`) |
 
@@ -154,13 +162,17 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 
 | Метод | Маршрут | Назначение |
 |---|---|---|
-| `GET` | `/health` | статус сервиса, БД и `kafka: connected \| error` |
+| `GET` | `/health` | статус сервиса, БД, хранилища и `kafka: connected \| error` |
 | `GET` | `/search?q&limit` | hybrid-поиск: FTS5 + cosine по embeddings |
 | `GET` | `/tags` | теги с числом событий |
 | `POST` | `/tags` | создать кастомный тег с цветом |
 | `POST` | `/events` | сохранить событие вручную и посчитать embedding |
 | `GET` | `/events/{id}` | полная карточка события для панели деталей |
 | `PATCH` | `/events/{id}/tag` | сменить или снять тег события |
+| `POST` | `/events/{id}/attachments` | создать тикет на загрузку вложения |
+| `POST` | `/events/{id}/attachments/{attachmentId}/confirm` | подтвердить загруженный объект |
+| `GET` | `/events/{id}/attachments/{attachmentId}/url?disposition=inline\|attachment` | presigned URL |
+| `DELETE` | `/events/{id}/attachments/{attachmentId}` | удалить файл e_brain |
 | `POST` | `/events/{id}/children` | связать существующие события как дочерние |
 | `GET` | `/events/{id}/graph?depth` | узлы и рёбра вокруг события для графа |
 | `GET` | `/graph?from&to&limit` | весь граф памяти: узлы, рёбра, диапазон времени |
@@ -230,8 +242,9 @@ cargo fmt --check
   графики; отдельная страница прогресса.
 - **История.** Прошедшие записи переводит в архив фоновый сервис; они остаются
   в календаре и доступны в разделе истории с серверными фильтрами.
-- **Вложения.** Файлы к записи: presigned-загрузка напрямую в хранилище (S3 или
-  локальный диск в dev), предпросмотр изображений, PDF и DOCX.
+- **Вложения.** Файлы к записи: presigned-загрузка напрямую в общий S3-бакет
+  (локальный диск в тестах), предпросмотр изображений, PDF и DOCX; метаданные готовых
+  вложений публикуются в Kafka-снимке, чтобы e_brain мог их зеркалить.
 - **Голосовой помощник.** Локальные Whisper.net (STT) и Phi-4-mini ONNX (NLU):
   «отметь планёрку», «встреча с Аней завтра в 15:00», «позвонить маме через час».
   Поддерживаются только безопасные действия — удаление и изменение данных голосом
@@ -245,7 +258,7 @@ cargo fmt --check
 | Данные | SQLite + EF Core 10, миграции |
 | Фронтенд | React 19, TypeScript (strict, без `any`), Vite, TanStack Query |
 | Локальный AI | Whisper.net (whisper.cpp) для STT; ONNX Runtime GenAI + Phi-4-mini для NLU |
-| Хранилище файлов | `IFileStorage`: локальный диск (`App_Data/attachments`) или S3 |
+| Хранилище файлов | `IFileStorage`: общий S3-бакет (RustFS в dev) или локальный диск в тестах |
 | Тесты | xUnit, Vitest, Playwright |
 
 ### Архитектура
@@ -285,6 +298,7 @@ cargo fmt --check
 | [019](life_scheduler/docs/decisions/019-entry-icons.md) | Иконки для событий, задач и привычек |
 | [020](life_scheduler/docs/decisions/020-kafka-schedule-publishing.md) | Публикация изменений Schedule в Kafka |
 | [021](life_scheduler/docs/decisions/021-schedule-memory-sync-ack.md) | Отметка синхронизации записи с памятью |
+| [022](life_scheduler/docs/decisions/022-shared-s3-attachment-snapshots.md) | Общий S3 и вложения в Kafka-снимке |
 
 ### API
 

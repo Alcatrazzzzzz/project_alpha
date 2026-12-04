@@ -44,6 +44,9 @@ public static class StorageServiceCollectionExtensions
             // S3-совместимые хранилища (MinIO и т.п.) требуют явного region для подписи.
             config.ServiceURL = options.S3.ServiceUrl;
             config.AuthenticationRegion = options.S3.Region;
+            // Без этого SDK подписывает presigned URL как https и ломает HTTP-endpoint.
+            config.UseHttp = options.S3.ServiceUrl.StartsWith(
+                "http://", StringComparison.OrdinalIgnoreCase);
         }
         else
         {

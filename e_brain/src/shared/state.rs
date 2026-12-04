@@ -7,6 +7,7 @@ use rdkafka::producer::FutureProducer;
 use sqlx::SqlitePool;
 
 use crate::shared::embedding::Embedder;
+use crate::shared::storage::ObjectStorage;
 
 /// Handlers receive this through `axum::extract::State`.
 #[derive(Clone)]
@@ -21,6 +22,8 @@ pub(crate) struct AppState {
     pub(crate) ack_producer: FutureProducer,
     /// Topic acknowledgements are published to.
     pub(crate) ack_topic: String,
+    /// Attachment storage; `None` disables attachment endpoints.
+    pub(crate) storage: Option<Arc<dyn ObjectStorage>>,
 }
 
 // Axum requires state to be `Send + Sync + 'static`; fail at compile time if that regresses.

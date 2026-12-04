@@ -11,20 +11,21 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use axum::Router;
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use tower_http::services::{ServeDir, ServeFile};
 use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
 use crate::features::{
-    capture_event, event_detail, event_graph, graph, health, link_events, search_memory,
-    set_event_tag, tags,
+    attachments, capture_event, event_detail, event_graph, graph, health, link_events,
+    search_memory, set_event_tag, tags,
 };
 use crate::kafka::consumer::run_consumer;
 use crate::kafka::producer::build_producer;
 use crate::shared::embedding::Embedder;
 use crate::shared::error::AppError;
 use crate::shared::state::AppState;
+use crate::shared::storage::{ObjectStorage, S3Storage};
 
 /// Builds the HTTP router with all feature slices.
 ///
@@ -41,6 +42,22 @@ fn build_router(state: AppState, web_dist: Option<&Path>) -> Router {
         .route("/events/{id}/children", post(link_events::link_children))
         .route("/events/{id}/graph", get(event_graph::event_graph))
         .route("/events/{id}/tag", patch(set_event_tag::set_event_tag))
+        .route(
+            "/events/{id}/attachments",
+            post(attachments::create_attachment),
+        )
+        .route(
+            "/events/{id}/attachments/{attachment_id}/confirm",
+            post(attachments::confirm_attachment),
+        )
+        .route(
+            "/events/{id}/attachments/{attachment_id}/url",
+            get(attachments::attachment_url),
+        )
+        .route(
+            "/events/{id}/attachments/{attachment_id}",
+            delete(attachments::delete_attachment),
+        )
         .with_state(state);
 
     match web_dist {
@@ -96,12 +113,23 @@ async fn main() -> Result<(), AppError> {
     let embedder = Embedder::load(config.embedding_model, config.embedding_model_id).await?;
 
     let ack_producer = build_producer(&config.kafka.brokers)?;
+    let storage: Option<Arc<dyn ObjectStorage>> = match &config.storage {
+        Some(storage_config) => {
+            tracing::info!(bucket = %storage_config.bucket, "attachment storage enabled");
+            Some(Arc::new(S3Storage::new(storage_config).await?))
+        }
+        None => {
+            tracing::warn!("S3 is not configured; attachment endpoints are disabled");
+            None
+        }
+    };
     let state = AppState {
         db: pool,
         embedder,
         kafka_connected: Arc::new(AtomicBool::new(false)),
         ack_producer,
         ack_topic: config.kafka.sync_topic.clone(),
+        storage,
     };
 
     let consumer_state = state.clone();

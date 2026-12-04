@@ -12,6 +12,7 @@
 - Tokio + Axum 0.8
 - SQLx + SQLite (memory.db, отдельная от .NET)
 - fastembed-rs для embeddings (multilingual-e5-small, локально, без облака)
+- S3-совместимое хранилище для вложений (RustFS в dev из корневого compose.yaml)
 - rdkafka для чтения `schedule.events`
 - Errors: thiserror (домен), anyhow (граница)
 - tracing для логов
@@ -40,7 +41,8 @@
 - Заимствование (&T, &str) вместо clone везде, где возможно.
 - MemoryEvent — единственный источник правды. AI-обогащение (embeddings) — производные.
 - RawContent хранится вербатим, никогда не переписывается.
-- Никаких обращений к облачным API. Всё локально.
+- Никаких облачных API. Допускается локальное S3-совместимое хранилище (RustFS/MinIO)
+  для вложений; метаданные файлов — в SQLite, сами файлы — в бакете.
 
 ## Интеграция с .NET
 
@@ -52,6 +54,10 @@
 - Удаление применяется только к неисторическим записям: `status = Archived` или
   заполненный `completedAt` сохраняются в памяти как факт.
 - `POST /events` остаётся для ручной отладки. .NET не имеет прямого доступа к memory.db.
+- Готовые вложения schedule публикуются .NET в Kafka-снимке (`schedule.attachments`).
+  e_brain зеркалит их в `memory_attachments` как `owner = 'scheduler'`; файлы, загруженные
+  в e_brain, имеют `owner = 'e_brain'` и в .NET не уходят. Ключи: `schedules/...`
+  у scheduler, `memory/...` у e_brain, бакет общий.
 - Kafka может быть недоступна: consumer ретраит с exponential backoff (1s → 30s),
   `/health` отдаёт `kafka: "error"`, остальной сервис продолжает работать.
 

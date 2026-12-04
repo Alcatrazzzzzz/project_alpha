@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { fetchAttachmentUrl, type AttachmentDisposition } from './attachments'
 import { fetchEventDetail } from './events'
 import { fetchHealth } from './health'
 import { fetchGraph } from './graph'
@@ -44,6 +45,25 @@ export function useEventDetail(id: string | null) {
       return fetchEventDetail(id, signal)
     },
     enabled: id !== null,
+    retry: false,
+  })
+}
+
+/** Loads a presigned URL for preview, playback, or download. */
+export function useAttachmentUrl(
+  eventId: string,
+  attachmentId: string,
+  disposition: AttachmentDisposition,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['attachment-url', eventId, attachmentId, disposition],
+    queryFn: ({ signal }) =>
+      fetchAttachmentUrl(eventId, attachmentId, disposition, signal),
+    enabled,
+    // URLs live for an hour; refresh well before they expire.
+    staleTime: 50 * 60_000,
+    gcTime: 60 * 60_000,
     retry: false,
   })
 }

@@ -36,8 +36,10 @@ public static class CompleteSchedule
             entry.Status = ScheduleStatus.Archived;
             entry.ArchivedAt ??= time.GetUtcNow();
 
+            var attachments =
+                await ScheduleEventMessageFactory.LoadAttachmentsAsync(db, entry.Id, ct);
             message = ScheduleEventMessageFactory.Create(
-                ScheduleEventType.Completed, entry, time.GetUtcNow(), time.LocalTimeZone);
+                ScheduleEventType.Completed, entry, attachments, time.GetUtcNow(), time.LocalTimeZone);
             entry.LastPublishedEventId = message.EventId;
             entry.MemorySyncedAt = null;
         }

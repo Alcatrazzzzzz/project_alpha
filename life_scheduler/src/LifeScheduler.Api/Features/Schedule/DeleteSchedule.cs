@@ -33,7 +33,7 @@ public static class DeleteSchedule
 
         await publisher.PublishAsync(
             ScheduleEventMessageFactory.Create(
-                ScheduleEventType.Deleted, entry, time.GetUtcNow(), time.LocalTimeZone),
+                ScheduleEventType.Deleted, entry, [], time.GetUtcNow(), time.LocalTimeZone),
             ct);
 
         foreach (var storageKey in storageKeys)

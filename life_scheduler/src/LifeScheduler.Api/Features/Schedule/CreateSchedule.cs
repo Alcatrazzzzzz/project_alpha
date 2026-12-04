@@ -89,7 +89,7 @@ public static class CreateSchedule
         };
 
         var message = ScheduleEventMessageFactory.Create(
-            ScheduleEventType.Created, entry, time.GetUtcNow(), time.LocalTimeZone);
+            ScheduleEventType.Created, entry, [], time.GetUtcNow(), time.LocalTimeZone);
         entry.LastPublishedEventId = message.EventId;
 
         db.Schedules.Add(entry);

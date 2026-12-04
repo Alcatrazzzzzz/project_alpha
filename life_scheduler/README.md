@@ -87,6 +87,19 @@ API публикует изменения Schedule в топик `schedule.event
 | `Kafka:Topic` | `schedule.events` | топик событий |
 | `Kafka:SyncTopic` | `schedule.sync` | топик подтверждений e_brain |
 | `Kafka:SyncConsumerGroup` | `life_scheduler.schedule-sync` | группа consumer'а подтверждений |
+
+## Вложения
+
+Файлы записей хранятся в S3-совместимом хранилище, метаданные — в SQLite.
+В dev `appsettings.Development.json` указывает на RustFS (S3-совместимый сервер)
+из корневого `compose.yaml` (бакет `life-data`, endpoint `http://localhost:9000`);
+креды читаются из `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, `scripts/dev.ps1`
+подставляет `minioadmin` и сам запускает `docker compose up -d`, если порт `9000`
+ещё не слушается. Тесты принудительно используют локальный диск и S3 не требуют.
+
+Готовые вложения попадают в снимок `schedule.events`, и e_brain зеркалит их в своей БД.
+Файлы, загруженные в e_brain, лежат в том же бакете с префиксом `memory/...` и
+планировщику не видны. Решение — [ADR 022](docs/decisions/022-shared-s3-attachment-snapshots.md).
 | `Kafka:PublishTimeoutMs` | `3000` | таймаут одной публикации |
 
 ## Календарь
@@ -184,7 +197,8 @@ curl -s -X POST http://localhost:5148/api/assistant/command \
 контекст, решение, альтернативы, последствия). Например,
 [019 — иконки записей](docs/decisions/019-entry-icons.md),
 [020 — публикация изменений в Kafka](docs/decisions/020-kafka-schedule-publishing.md),
-[021 — отметка синхронизации с памятью](docs/decisions/021-schedule-memory-sync-ack.md).
+[021 — отметка синхронизации с памятью](docs/decisions/021-schedule-memory-sync-ack.md),
+[022 — общий S3 и вложения в Kafka-снимке](docs/decisions/022-shared-s3-attachment-snapshots.md).
 Реестр найденных и исправленных багов — в [`docs/bugs.md`](docs/bugs.md).
 
 ## Тесты
