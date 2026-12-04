@@ -4,6 +4,7 @@ import type { GraphNode } from '../api/graph'
 import { useEventDetail } from '../api/queries'
 import type { FocusAnchor } from '../graph/types'
 import { formatEventDay } from '../lib/format'
+import { useInteractionLock } from '../lib/interactionLock'
 import { EventDetailsContent } from './DetailsPanel'
 
 /** Mirrors the reference timeline: a long, decelerating slide. */
@@ -53,6 +54,7 @@ export function EventFocusCard({
   onClosed,
   onNewChild,
 }: EventFocusCardProps) {
+  useInteractionLock()
   const detail = useEventDetail(eventId)
   const event = detail.data
   const title = event?.title ?? node?.title ?? ''

@@ -23,6 +23,7 @@ import {
   Vector3,
 } from 'three'
 import type { GraphResponse } from '../api/graph'
+import { useInteractionLocked } from '../lib/interactionLock'
 import { formatEventDay } from '../lib/format'
 import {
   buildGraph,
@@ -180,7 +181,7 @@ interface GraphCanvasProps {
    */
   domain: TimeDomain | null
   dimmedIds: ReadonlySet<string>
-  /** Currently selected event; the camera freezes while it is set. */
+  /** Currently selected event; drives highlight and label hiding. */
   selectedId?: string | null
   controlsRef?: RefObject<GraphControls | null>
   onSelect?: (id: string | null, anchor: FocusAnchor | null) => void
@@ -211,8 +212,8 @@ function initialRig(): CameraRig {
  *
  * The camera is a manual rig, like the reference timeline: it stays on the z
  * axis, the wheel travels through time, and the pointer only tilts the view a
- * few degrees for a 3D parallax. Dragging never moves the camera. Holding Alt
- * pauses both travel and the pointer tilt.
+ * few degrees for a 3D parallax. Dragging never moves the camera. Holding Alt,
+ * or opening any overlay, pauses both travel and the pointer tilt.
  *
  * Depth is sold with light: near nodes are small and sharp, far ones fade,
  * soften their halo and lose their links' brightness. Floating labels track the
@@ -229,6 +230,8 @@ export function GraphCanvas({
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<SimEngine | null>(null)
+  const locked = useInteractionLocked()
+  const lockedRef = useRef(locked)
   const dimmedRef = useRef<ReadonlySet<string>>(new Set())
   const selectedRef = useRef<string | null>(null)
   const syncFreezeRef = useRef<(() => void) | null>(null)
@@ -749,8 +752,8 @@ export function GraphCanvas({
       element.classList.toggle('is-frozen', value)
     }
 
-    // The camera stays frozen while a card is open, just like holding Alt.
-    const syncFreeze = () => setFrozen(altHeld || selectedRef.current !== null)
+    // Any open overlay freezes the camera, just like holding Alt.
+    const syncFreeze = () => setFrozen(altHeld || lockedRef.current)
     syncFreezeRef.current = syncFreeze
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1018,11 +1021,15 @@ export function GraphCanvas({
     syncStylesRef.current?.()
   }, [dimmedIds])
 
-  // Selecting a node freezes the camera without moving it; clearing the card
-  // returns control to the wheel and pointer.
+  // The last overlay closing hands the wheel and pointer tilt back.
+  useEffect(() => {
+    lockedRef.current = locked
+    syncFreezeRef.current?.()
+  }, [locked])
+
+  // Selecting a node highlights it; the card that opens registers the freeze.
   useEffect(() => {
     selectedRef.current = selectedId ?? null
-    syncFreezeRef.current?.()
   }, [selectedId])
 
   useEffect(() => {

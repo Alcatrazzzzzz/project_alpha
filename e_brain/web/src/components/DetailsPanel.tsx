@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useSetEventTag } from '../api/mutations'
 import { useEventDetail, useTags } from '../api/queries'
 import { formatEventTime } from '../lib/format'
+import { useInteractionLock } from '../lib/interactionLock'
 import { AttachmentGrid } from './AttachmentGrid'
 
 interface DetailsPanelProps {
@@ -12,6 +13,8 @@ interface DetailsPanelProps {
 
 /** Slide-over card for the selected event, kept as the narrow-screen fallback. */
 export function DetailsPanel({ eventId, onClose, onNewChild }: DetailsPanelProps) {
+  useInteractionLock()
+
   return (
     <aside className="panel details" aria-label="Event details">
       <div className="panel__header">

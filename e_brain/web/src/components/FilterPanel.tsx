@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import type { TagSummary } from '../api/tags'
+import { useInteractionLock } from '../lib/interactionLock'
 import { TimelineScrubber } from './TimelineScrubber'
 
 interface TimelineControls {
@@ -36,6 +37,8 @@ export function FilterPanel({
   onClose,
   time,
 }: FilterPanelProps) {
+  useInteractionLock()
+
   return (
     <aside className="panel filter-panel" id="tag-filters" aria-label="Filters">
       <div className="panel__header">

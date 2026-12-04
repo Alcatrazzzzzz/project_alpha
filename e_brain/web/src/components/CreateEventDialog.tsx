@@ -5,6 +5,7 @@ import { uploadAttachment, validateAttachmentFiles } from '../api/attachments'
 import { useCreateEvent, useCreateTag } from '../api/mutations'
 import type { TagSummary } from '../api/tags'
 import { formatFileSize, toDateTimeLocal } from '../lib/format'
+import { useInteractionLock } from '../lib/interactionLock'
 
 interface CreateEventDialogProps {
   parentId: string | null
@@ -22,6 +23,7 @@ export function CreateEventDialog({
   onClose,
   onCreated,
 }: CreateEventDialogProps) {
+  useInteractionLock()
   const createTag = useCreateTag()
   const createEvent = useCreateEvent()
   const fileInputRef = useRef<HTMLInputElement>(null)

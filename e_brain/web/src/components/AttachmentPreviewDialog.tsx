@@ -4,6 +4,7 @@ import type { Attachment } from '../api/attachments'
 import { useAttachmentUrl } from '../api/queries'
 import { previewKind, type AttachmentPreviewKind } from '../lib/attachmentPreview'
 import { formatFileSize } from '../lib/format'
+import { useInteractionLock } from '../lib/interactionLock'
 import { AudioPlayer } from './AudioPlayer'
 
 interface AttachmentPreviewDialogProps {
@@ -32,6 +33,7 @@ export function AttachmentPreviewDialog({
   onIndexChange,
   onClose,
 }: AttachmentPreviewDialogProps) {
+  useInteractionLock()
   const attachment = attachments[index]
   const kind = previewKind(attachment)
   const count = attachments.length
