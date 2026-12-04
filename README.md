@@ -138,6 +138,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [017](e_brain/docs/decisions/017-axis-derived-year-label.md) | Year label derived from the day-linear time axis |
 | [018](e_brain/docs/decisions/018-flat-grouped-graph-mode.md) | Flat memory map with grouped regions |
 | [019](e_brain/docs/decisions/019-attachments-shared-s3.md) | Event attachments in shared S3 |
+| [020](e_brain/docs/decisions/020-overlay-camera-lock.md) | Overlays lock the 3D camera |
 
 ### Stack
 

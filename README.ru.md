@@ -138,6 +138,7 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 | [017](e_brain/docs/decisions/017-axis-derived-year-label.md) | Метка года от день-линейной оси времени |
 | [018](e_brain/docs/decisions/018-flat-grouped-graph-mode.md) | Плоская карта памяти со сгруппированными областями |
 | [019](e_brain/docs/decisions/019-attachments-shared-s3.md) | Вложения событий в общем S3 |
+| [020](e_brain/docs/decisions/020-overlay-camera-lock.md) | Оверлеи блокируют камеру 3D-графа |
 
 ### Стек
 

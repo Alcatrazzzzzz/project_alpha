@@ -161,7 +161,10 @@ all-or-nothing, циклы запрещены). Окружение событи�
 события камера пролетает ещё часть пути, как нативный скролл. Движение мыши слегка
 наклоняет камеру для 3D-параллакса; драг, орбита и панорама отключены — взгляд
 всегда вдоль хронологии.
-`Alt` ставит полёт и наклон на паузу. Клик по узлу замораживает камеру и открывает
+`Alt` ставит полёт и наклон на паузу. Любой открытый оверлей — окно создания,
+фильтры, предпросмотр вложения, карточка события — замораживает камеру так же, как
+`Alt`, и отпускает её при закрытии; вложенные окна держат паузу до последнего.
+Решение — [ADR 020](docs/decisions/020-overlay-camera-lock.md). Клик по узлу открывает
 центральное окно события: подпись узла сначала перелетает в его заголовок, затем окно
 проявляется с `opacity` и `scale`; Esc, клик вне окна или X проигрывают анимацию назад.
 На ширине ≤720px вместо центрального окна открывается прежняя боковая панель.
@@ -230,8 +233,9 @@ npm run dev   # http://localhost:5174
 [ADR 014](docs/decisions/014-connectivity-group-layout.md),
 [ADR 015](docs/decisions/015-event-focus-window.md),
 [ADR 016](docs/decisions/016-inertial-timeline-scroll.md),
-[ADR 017](docs/decisions/017-axis-derived-year-label.md) и
-[ADR 018](docs/decisions/018-flat-grouped-graph-mode.md).
+[ADR 017](docs/decisions/017-axis-derived-year-label.md),
+[ADR 018](docs/decisions/018-flat-grouped-graph-mode.md) и
+[ADR 020](docs/decisions/020-overlay-camera-lock.md).
 
 
 ## Документация
@@ -255,3 +259,4 @@ npm run dev   # http://localhost:5174
 - [ADR 017 — Метка года от день-линейной оси времени](docs/decisions/017-axis-derived-year-label.md)
 - [ADR 018 — Плоская карта памяти со сгруппированными областями](docs/decisions/018-flat-grouped-graph-mode.md)
 - [ADR 019 — Вложения событий в общем S3](docs/decisions/019-attachments-shared-s3.md)
+- [ADR 020 — Блокировка камеры при открытых оверлеях](docs/decisions/020-overlay-camera-lock.md)
