@@ -26,7 +26,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
   const shortcutQuery = useVoiceShortcut()
 
   return (
-    <Modal title="Настройки" onClose={onClose}>
+    <Modal title="Настройки" onClose={onClose} resizable>
       {shortcutQuery.isPending && <p className="settings-hint">Загрузка настроек…</p>}
 
       {shortcutQuery.isError && (

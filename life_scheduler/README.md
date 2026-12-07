@@ -119,6 +119,11 @@ API публикует изменения Schedule в топик `schedule.event
 звёздочки. Иконка видна в чипах недели и месяца, в истории, в карточках привычек и в
 заголовке диалога записи.
 
+Диалоги записи, привычки и настроек переключаются между тремя ширинами — 480, 720 и
+960 px — иконкой в шапке рядом с крестиком. Выбранный размер общий для всех окон и
+сохраняется в браузере; на экранах уже 512 px кнопка скрыта, потому что ступени
+совпадают. Решение — [ADR 023](docs/decisions/023-three-step-modal-size.md).
+
 ## Голосовой помощник
 
 Кнопка микрофона находится в правом нижнем углу на всех страницах. Сценарии:
@@ -198,7 +203,8 @@ curl -s -X POST http://localhost:5148/api/assistant/command \
 [019 — иконки записей](docs/decisions/019-entry-icons.md),
 [020 — публикация изменений в Kafka](docs/decisions/020-kafka-schedule-publishing.md),
 [021 — отметка синхронизации с памятью](docs/decisions/021-schedule-memory-sync-ack.md),
-[022 — общий S3 и вложения в Kafka-снимке](docs/decisions/022-shared-s3-attachment-snapshots.md).
+[022 — общий S3 и вложения в Kafka-снимке](docs/decisions/022-shared-s3-attachment-snapshots.md),
+[023 — три режима размера модальных окон](docs/decisions/023-three-step-modal-size.md).
 Реестр найденных и исправленных багов — в [`docs/bugs.md`](docs/bugs.md).
 
 ## Тесты

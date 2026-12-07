@@ -103,6 +103,9 @@ changes to Kafka, and there is no direct access to `memory.db`.
 - **User-authored description.** Each event may carry an optional free-form
   `description` owned by e_brain; schedule sync never overwrites it, and hybrid search
   indexes it.
+- **Link parsing.** `http(s)` links in the description are detected and clickable;
+  a preview endpoint statically parses page metadata and candidate files, and selected
+  files are imported into S3 as regular attachments.
 - **Schedule sync.** Consumes schedule changes from Kafka, upserts by
   `source + source_ref`, and acknowledges them in `schedule.sync`.
 - **Attachments.** Images, PDF, DOCX, and audio attached to events; schedule
@@ -117,7 +120,8 @@ changes to Kafka, and there is no direct access to `memory.db`.
   two-phase event window, and event creation. Hovering a node runs a white progress
   fill down its descendant links, generation by generation, with a soft glow at the
   front. The second mode is a flat map grouped by year or tag: organic regions with
-  large curves, pan and zoom, shared filters, and an event card.
+  large curves, pan and zoom, shared filters, and an event card. The event card and
+  dialogs share a three-step window size, persisted in the browser.
 
 ### Key decisions (ADR)
 
@@ -145,6 +149,8 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [020](e_brain/docs/decisions/020-overlay-camera-lock.md) | Overlays lock the 3D camera |
 | [021](e_brain/docs/decisions/021-event-description-field.md) | User-authored event description |
 | [022](e_brain/docs/decisions/022-hover-cascade-fill.md) | Hover cascade fill down descendant links |
+| [023](e_brain/docs/decisions/023-window-size-modes.md) | Three window size modes for the event card and dialogs |
+| [024](e_brain/docs/decisions/024-description-link-parser.md) | Link parser in the event description |
 
 ### Stack
 
@@ -176,6 +182,9 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | `POST` | `/events` | save an event manually and compute its embedding |
 | `GET` | `/events/{id}` | full event card for the details panel |
 | `PATCH` | `/events/{id}/tag` | change or clear an event's tag |
+| `POST` | `/links/preview` | statically parse a page: metadata and file candidates |
+| `GET` | `/links/file?url` | proxy a previewable candidate file through e_brain |
+| `POST` | `/events/{id}/links/import` | import selected link files as attachments |
 | `POST` | `/events/{id}/attachments` | create an attachment upload ticket |
 | `POST` | `/events/{id}/attachments/{attachmentId}/confirm` | confirm the uploaded object |
 | `GET` | `/events/{id}/attachments/{attachmentId}/url?disposition=inline\|attachment` | presigned URL |
@@ -256,6 +265,9 @@ configuration — in [`life_scheduler/README.md`](life_scheduler/README.md).
   "mark the standup", "meeting with Anna tomorrow at 15:00", "call mom in an hour".
   Only safe actions are supported — deleting and modifying data by voice is
   not available.
+- **Window sizes.** Entry details, create/edit, habit, and settings dialogs switch
+  between three widths (480, 720, and 960 px) from a header button; the chosen step
+  is shared and persisted.
 
 ### Stack
 
@@ -306,6 +318,7 @@ The frontend mirrors this structure: `src/Web/src/features/{feature}/` with `api
 | [020](life_scheduler/docs/decisions/020-kafka-schedule-publishing.md) | Publishing Schedule changes to Kafka |
 | [021](life_scheduler/docs/decisions/021-schedule-memory-sync-ack.md) | Marking an entry as synchronized with memory |
 | [022](life_scheduler/docs/decisions/022-shared-s3-attachment-snapshots.md) | Shared S3 and attachment snapshots in Kafka |
+| [023](life_scheduler/docs/decisions/023-three-step-modal-size.md) | Three-step modal window size |
 
 ### API
 

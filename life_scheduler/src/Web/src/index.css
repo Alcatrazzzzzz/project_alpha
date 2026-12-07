@@ -541,6 +541,14 @@ a {
   box-shadow: 0 0 24px var(--color-shadow);
 }
 
+.modal--size-mid {
+  width: min(720px, calc(100vw - var(--space-8)));
+}
+
+.modal--size-max {
+  width: min(960px, calc(100vw - var(--space-8)));
+}
+
 .modal[open] {
   display: flex;
   flex-direction: column;
@@ -557,6 +565,13 @@ a {
   align-items: flex-start;
   justify-content: space-between;
   padding: var(--space-6) var(--space-6) 0;
+}
+
+.modal__header-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
 }
 
 .modal__title {
@@ -578,7 +593,7 @@ a {
   color: var(--color-text-secondary);
 }
 
-.modal__close {
+:is(.modal__close, .modal__size) {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -596,9 +611,16 @@ a {
     color var(--duration-base) var(--ease-standard);
 }
 
-.modal__close:hover {
+:is(.modal__close, .modal__size):hover {
   color: var(--color-text);
   background: var(--color-surface-input);
+}
+
+/* При ширине ≤ 512 px все три ступени упираются в один и тот же край экрана */
+@media (max-width: 512px) {
+  .modal__size {
+    display: none;
+  }
 }
 
 .modal__body {

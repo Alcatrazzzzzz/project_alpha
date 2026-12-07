@@ -126,7 +126,7 @@ export function EditScheduleDialog({ detail, onClose }: EditScheduleDialogProps)
   }
 
   return (
-    <Modal title="Редактировать запись" onClose={onClose}>
+    <Modal title="Редактировать запись" onClose={onClose} resizable>
       <form className="schedule-form" onSubmit={handleSubmit}>
         <fieldset className="schedule-form__fieldset" disabled={updateSchedule.isPending}>
           <label>

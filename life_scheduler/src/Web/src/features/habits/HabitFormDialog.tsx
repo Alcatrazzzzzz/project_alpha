@@ -99,7 +99,7 @@ export function HabitFormDialog({ habit, habits, today, onClose }: HabitFormDial
   }
 
   return (
-    <Modal title={habit ? 'Редактировать привычку' : 'Новая привычка'} onClose={onClose}>
+    <Modal title={habit ? 'Редактировать привычку' : 'Новая привычка'} onClose={onClose} resizable>
       <form className="habit-form" onSubmit={handleSubmit}>
         <fieldset className="habit-form__fieldset" disabled={busy}>
           <label>

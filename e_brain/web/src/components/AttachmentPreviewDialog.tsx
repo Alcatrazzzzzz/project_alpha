@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../api/attachments'
 import { useAttachmentUrl } from '../api/queries'
 import { previewKind, type AttachmentPreviewKind } from '../lib/attachmentPreview'
+import { useDialogSize } from '../lib/dialogSize'
 import { formatFileSize } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
 import { AudioPlayer } from './AudioPlayer'
+import { SizeToggleButton } from './SizeToggleButton'
 
 interface AttachmentPreviewDialogProps {
   eventId: string
@@ -34,6 +36,7 @@ export function AttachmentPreviewDialog({
   onClose,
 }: AttachmentPreviewDialogProps) {
   useInteractionLock()
+  const { size, cycle } = useDialogSize()
   const attachment = attachments[index]
   const kind = previewKind(attachment)
   const count = attachments.length
@@ -81,7 +84,7 @@ export function AttachmentPreviewDialog({
       }}
     >
       <div
-        className="preview"
+        className={`preview preview--size-${size}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="attachment-preview-title"
@@ -95,15 +98,18 @@ export function AttachmentPreviewDialog({
               {KIND_LABELS[kind]} · {formatFileSize(attachment.size_bytes)}
             </p>
           </div>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onClose}
-            aria-label="Close preview"
-            autoFocus
-          >
-            <X size={14} />
-          </button>
+          <div className="preview__actions">
+            <SizeToggleButton size={size} onCycle={cycle} />
+            <button
+              type="button"
+              className="icon-button"
+              onClick={onClose}
+              aria-label="Close preview"
+              autoFocus
+            >
+              <X size={14} />
+            </button>
+          </div>
         </div>
 
         {count > 1 && (

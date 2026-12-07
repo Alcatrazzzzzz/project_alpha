@@ -651,6 +651,14 @@ body {
   color: var(--color-text);
 }
 
+.panel__actions,
+.preview__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+}
+
 /* Кнопки поверх сцены */
 
 .stage-controls {
@@ -1179,6 +1187,30 @@ body {
   pointer-events: auto;
 }
 
+.event-focus__size {
+  position: absolute;
+  top: var(--space-3);
+  right: calc(var(--space-3) + var(--control-height-sm) + var(--space-1));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-out);
+}
+
+.event-focus__card.is-revealed .event-focus__size {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Размер меняется после входа оконной анимации, поэтому переход живёт только
+   на раскрытой карточке и не вмешивается в двухфазный вход. */
+.event-focus__card.is-revealed {
+  transition:
+    left var(--duration-base) var(--ease-standard),
+    top var(--duration-base) var(--ease-standard),
+    width var(--duration-base) var(--ease-standard),
+    height var(--duration-base) var(--ease-standard);
+}
+
 .event-focus__body {
   flex: 1;
   min-height: 0;
@@ -1208,7 +1240,9 @@ body {
 
 .event-focus__card.is-revealed .event-focus__reveal {
   opacity: 1;
-  transform: translateY(0);
+  /* `none`, not translateY(0): a non-none transform makes the reveal the
+     containing block for fixed overlays inside the card (attachment preview). */
+  transform: none;
 }
 
 .event-focus__reveal .details__body {
@@ -1220,7 +1254,8 @@ body {
 }
 
 .event-focus.is-closing .event-focus__reveal,
-.event-focus.is-closing .event-focus__close {
+.event-focus.is-closing .event-focus__close,
+.event-focus.is-closing .event-focus__size {
   opacity: 0;
   transition-delay: 0ms;
   transition-duration: 140ms;
@@ -1417,6 +1452,14 @@ body {
   border-radius: var(--radius-panel);
   box-shadow: 0 24px 60px color-mix(in srgb, var(--color-shadow) 28%, transparent);
   animation: modal-enter 200ms var(--ease-out);
+}
+
+.modal.modal--size-mid {
+  width: min(720px, 100%);
+}
+
+.modal.modal--size-max {
+  width: min(960px, 100%);
 }
 
 .modal__form {
@@ -1972,6 +2015,25 @@ body {
   animation: preview-enter 220ms var(--ease-out);
 }
 
+.preview.preview--size-min {
+  width: min(920px, 100%);
+}
+
+.preview.preview--size-mid {
+  width: min(1080px, 100%);
+}
+
+.preview.preview--size-max {
+  width: min(1240px, 100%);
+}
+
+/* Смена ступени размера: окно не телепортируется, а плавно перетекает в новый бокс. */
+.modal,
+.link-preview,
+.preview {
+  transition: width var(--duration-base) var(--ease-standard);
+}
+
 @keyframes preview-enter {
   from {
     opacity: 0;
@@ -2332,6 +2394,18 @@ body {
   overflow: hidden;
 }
 
+.link-preview.modal--size-min {
+  width: min(560px, 100%);
+}
+
+.link-preview.modal--size-mid {
+  width: min(720px, 100%);
+}
+
+.link-preview.modal--size-max {
+  width: min(960px, 100%);
+}
+
 .link-preview__body {
   display: flex;
   flex-direction: column;
@@ -2570,6 +2644,13 @@ body {
   .preview,
   .preview-backdrop {
     animation: none;
+  }
+
+  .modal,
+  .link-preview,
+  .preview,
+  .event-focus__card.is-revealed {
+    transition: none;
   }
 
   .attachment-tile__spinner,

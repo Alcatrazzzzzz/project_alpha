@@ -13,7 +13,9 @@ import {
   candidateLabel,
   candidatePreviewKind,
 } from '../lib/linkPreview'
+import { useDialogSize } from '../lib/dialogSize'
 import { LinkFilePreviewDialog } from './LinkFilePreviewDialog'
+import { SizeToggleButton } from './SizeToggleButton'
 
 interface LinkPreviewDialogProps {
   sourceUrl: string
@@ -36,6 +38,7 @@ export function LinkPreviewDialog({
   onImport,
 }: LinkPreviewDialogProps) {
   useInteractionLock()
+  const { size, cycle } = useDialogSize()
   const preview = useQuery({
     queryKey: ['link-preview', sourceUrl],
     queryFn: ({ signal }) => previewLink(sourceUrl, signal),
@@ -118,7 +121,7 @@ export function LinkPreviewDialog({
         }}
       >
       <div
-        className="modal link-preview"
+        className={`modal link-preview modal--size-${size}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="link-preview-title"
@@ -127,15 +130,18 @@ export function LinkPreviewDialog({
           <h2 className="panel__title" id="link-preview-title">
             Import from link
           </h2>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onClose}
-            disabled={importing}
-            aria-label="Close"
-          >
-            <X size={14} />
-          </button>
+          <div className="panel__actions">
+            <SizeToggleButton size={size} onCycle={cycle} />
+            <button
+              type="button"
+              className="icon-button"
+              onClick={onClose}
+              disabled={importing}
+              aria-label="Close"
+            >
+              <X size={14} />
+            </button>
+          </div>
         </div>
 
         <div className="link-preview__body">

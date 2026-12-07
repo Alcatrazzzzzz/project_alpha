@@ -6,9 +6,11 @@ import { appendPageMetadata, importLinkFiles } from '../api/links'
 import { useCreateEvent, useCreateTag } from '../api/mutations'
 import type { TagSummary } from '../api/tags'
 import { formatFileSize, toDateTimeLocal } from '../lib/format'
+import { useDialogSize } from '../lib/dialogSize'
 import { useInteractionLock } from '../lib/interactionLock'
 import { LinkAwareTextarea } from './LinkAwareTextarea'
 import { LinkPreviewDialog } from './LinkPreviewDialog'
+import { SizeToggleButton } from './SizeToggleButton'
 
 interface CreateEventDialogProps {
   parentId: string | null
@@ -27,6 +29,7 @@ export function CreateEventDialog({
   onCreated,
 }: CreateEventDialogProps) {
   useInteractionLock()
+  const { size, cycle } = useDialogSize()
   const createTag = useCreateTag()
   const createEvent = useCreateEvent()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -179,21 +182,29 @@ export function CreateEventDialog({
           }
         }}
       >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="create-event-title">
+      <div
+        className={`modal modal--size-${size}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-event-title"
+      >
         <form className="modal__form" onSubmit={(event) => void handleSubmit(event)}>
           <div className="panel__header">
             <h2 className="panel__title" id="create-event-title">
               New event
             </h2>
-            <button
-              type="button"
-              className="icon-button"
-              onClick={onClose}
-              disabled={busy}
-              aria-label="Close"
-            >
-              <X size={14} />
-            </button>
+            <div className="panel__actions">
+              <SizeToggleButton size={size} onCycle={cycle} />
+              <button
+                type="button"
+                className="icon-button"
+                onClick={onClose}
+                disabled={busy}
+                aria-label="Close"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </div>
 
           <div className="modal__body">

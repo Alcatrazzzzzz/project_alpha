@@ -184,7 +184,7 @@ export function CreateScheduleDialog({ draft, onClose }: CreateScheduleDialogPro
   }
 
   return (
-    <Modal title="Новая запись" onClose={onClose}>
+    <Modal title="Новая запись" onClose={onClose} resizable>
       <form className="schedule-form" onSubmit={handleSubmit}>
         <fieldset className="schedule-form__fieldset" disabled={locked}>
           <label>

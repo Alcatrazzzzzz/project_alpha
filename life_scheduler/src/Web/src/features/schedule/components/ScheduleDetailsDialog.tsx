@@ -148,6 +148,7 @@ export function ScheduleDetailsDialog({ entry, onClose }: ScheduleDetailsDialogP
           </span>
         }
         onClose={onClose}
+        resizable
       >
         <div className="entry-details">
           <dl className="entry-details__meta">

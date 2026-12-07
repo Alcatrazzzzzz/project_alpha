@@ -2,10 +2,12 @@ import { X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { GraphNode } from '../api/graph'
 import { useEventDetail } from '../api/queries'
+import { useDialogSize, type DialogSize } from '../lib/dialogSize'
 import type { FocusAnchor } from '../graph/types'
 import { formatEventDay } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
 import { EventDetailsContent } from './DetailsPanel'
+import { SizeToggleButton } from './SizeToggleButton'
 
 /** Mirrors the reference timeline: a long, decelerating slide. */
 const EASE_MOVE = 'cubic-bezier(0.86, 0, 0.07, 1)'
@@ -55,6 +57,7 @@ export function EventFocusCard({
   onNewChild,
 }: EventFocusCardProps) {
   useInteractionLock()
+  const { size, cycle } = useDialogSize()
   const detail = useEventDetail(eventId)
   const event = detail.data
   const title = event?.title ?? node?.title ?? ''
@@ -71,6 +74,7 @@ export function EventFocusCard({
   const [revealed, setRevealed] = useState(reduced)
   const [startAnchor] = useState(anchor)
   const cardRef = useRef<HTMLElement>(null)
+  const initialSizeRef = useRef(size)
   const tooltipRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLDivElement>(null)
   const animationsRef = useRef<Animation[]>([])
@@ -91,7 +95,7 @@ export function EventFocusCard({
       return
     }
     const frame = requestAnimationFrame(() => setEntered(true))
-    const final = finalCardRect()
+    const final = finalCardRect(initialSizeRef.current)
     const start = startAnchor
     const animations: Animation[] = []
     animationsRef.current = []
@@ -233,6 +237,16 @@ export function EventFocusCard({
       animationsRef.current = []
     }
   }, [startAnchor, reduced])
+
+  // Re-frame the card after a size switch once the entrance has settled; the
+  // CSS transition on `.is-revealed` animates the move between rects.
+  useEffect(() => {
+    const card = cardRef.current
+    if (!card || !revealed) {
+      return
+    }
+    applyRect(card, finalCardRect(size))
+  }, [size, revealed])
 
   // Closing: the window fades back out, then the label retracts to its node.
   useEffect(() => {
@@ -389,6 +403,12 @@ export function EventFocusCard({
           <X size={14} />
         </button>
 
+        <SizeToggleButton
+          size={size}
+          onCycle={cycle}
+          className="event-focus__size"
+        />
+
         <div className="event-focus__body">
           <div className="event-focus__reveal">
             {tag && (
@@ -405,9 +425,26 @@ export function EventFocusCard({
   )
 }
 
-function finalCardRect(): CardRect {
-  const width = Math.min(520, window.innerWidth - 32)
-  const height = Math.min(window.innerHeight * 0.64, 540)
+const CARD_SIZES: Record<DialogSize, { width: number; height: number }> = {
+  min: { width: 520, height: 540 },
+  mid: { width: 720, height: 640 },
+  max: { width: 960, height: 780 },
+}
+
+const CARD_HEIGHT_RATIOS: Record<DialogSize, number> = {
+  min: 0.64,
+  mid: 0.76,
+  max: 0.88,
+}
+
+function finalCardRect(size: DialogSize): CardRect {
+  const config = CARD_SIZES[size]
+  const width = Math.min(config.width, window.innerWidth - 32)
+  const height = Math.min(
+    window.innerHeight * CARD_HEIGHT_RATIOS[size],
+    config.height,
+    window.innerHeight - 32,
+  )
 
   return {
     left: (window.innerWidth - width) / 2,
