@@ -18,6 +18,7 @@ export default defineConfig({
       '/graph': { target: api, changeOrigin: true },
       '/tags': { target: api, changeOrigin: true },
       '/events': { target: api, changeOrigin: true },
+      '/links': { target: api, changeOrigin: true },
       '/search': { target: api, changeOrigin: true },
     },
   },

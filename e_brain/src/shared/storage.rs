@@ -70,6 +70,10 @@ pub(crate) trait ObjectStorage: Send + Sync {
     /// Reads object metadata; `None` when the object does not exist.
     async fn stat(&self, key: &str) -> Result<Option<StoredObject>, AppError>;
 
+    /// Writes an object from the server side.
+    async fn put_object(&self, key: &str, content_type: &str, bytes: &[u8])
+    -> Result<(), AppError>;
+
     /// Deletes an object; a missing object counts as success.
     async fn delete(&self, key: &str) -> Result<(), AppError>;
 }
@@ -213,6 +217,24 @@ impl ObjectStorage for S3Storage {
             .map(|_| ())
             .map_err(|error| AppError::Storage(error.to_string()))
     }
+
+    async fn put_object(
+        &self,
+        key: &str,
+        content_type: &str,
+        bytes: &[u8],
+    ) -> Result<(), AppError> {
+        self.client
+            .put_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .content_type(content_type)
+            .body(aws_sdk_s3::primitives::ByteStream::from(bytes.to_vec()))
+            .send()
+            .await
+            .map(|_| ())
+            .map_err(|error| AppError::Storage(error.to_string()))
+    }
 }
 
 /// Builds a `Content-Disposition` value with an ASCII fallback and RFC 5987 name.
@@ -347,6 +369,22 @@ pub(crate) mod fake {
                 .lock()
                 .expect("fake storage lock")
                 .push(key.to_owned());
+            Ok(())
+        }
+
+        async fn put_object(
+            &self,
+            key: &str,
+            content_type: &str,
+            bytes: &[u8],
+        ) -> Result<(), AppError> {
+            self.objects.lock().expect("fake storage lock").insert(
+                key.to_owned(),
+                StoredObject {
+                    size_bytes: i64::try_from(bytes.len()).unwrap_or(i64::MAX),
+                    content_type: Some(content_type.to_owned()),
+                },
+            );
             Ok(())
         }
     }

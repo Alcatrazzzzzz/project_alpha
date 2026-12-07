@@ -7,7 +7,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use crate::features::attachments::{self, AttachmentView};
+use crate::shared::attachments::{self, AttachmentView};
 use crate::shared::error::AppError;
 use crate::shared::models::MemoryTag;
 use crate::shared::state::AppState;

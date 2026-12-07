@@ -20,6 +20,28 @@ const DEFAULT_WEB_DIST_DIR: &str = "web/dist";
 /// Default S3 region used when `S3_REGION` is not set.
 const DEFAULT_S3_REGION: &str = "us-east-1";
 
+/// Default number of simultaneous outbound link fetches.
+const DEFAULT_LINK_FETCH_CONCURRENCY: usize = 4;
+
+/// Settings for the SSRF-safe link preview fetcher.
+#[derive(Debug, Clone)]
+pub(crate) struct LinkFetchConfig {
+    /// Maximum simultaneous outbound requests.
+    pub(crate) max_concurrency: usize,
+}
+
+impl LinkFetchConfig {
+    fn from_env() -> Self {
+        let max_concurrency = env::var("LINK_FETCH_MAX_CONCURRENCY")
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .filter(|value| (1..=16).contains(value))
+            .unwrap_or(DEFAULT_LINK_FETCH_CONCURRENCY);
+
+        Self { max_concurrency }
+    }
+}
+
 /// S3-compatible storage settings for event attachments.
 #[derive(Debug, Clone)]
 pub(crate) struct StorageConfig {
@@ -80,6 +102,8 @@ pub(crate) struct Config {
     pub(crate) web_dist_dir: PathBuf,
     /// Kafka consumer settings.
     pub(crate) kafka: KafkaConfig,
+    /// Link preview fetch settings.
+    pub(crate) link_fetch: LinkFetchConfig,
     /// Attachment storage; `None` disables attachment endpoints.
     pub(crate) storage: Option<StorageConfig>,
 }
@@ -114,6 +138,7 @@ impl Config {
             bind_addr,
             web_dist_dir: PathBuf::from(web_dist_dir),
             kafka: KafkaConfig::from_env(),
+            link_fetch: LinkFetchConfig::from_env(),
             storage: StorageConfig::from_env(),
         })
     }

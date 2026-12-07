@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { deleteAttachment, uploadAttachment } from './attachments'
 import { createEvent, setEventDescription, setEventTag } from './events'
+import { importLinkFiles } from './links'
 import { createTag } from './tags'
 
 function useInvalidateMemory() {
@@ -70,6 +71,18 @@ export function useUploadAttachment(eventId: string) {
     mutationFn: (file: File) => uploadAttachment(eventId, file),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['event', eventId] })
+    },
+  })
+}
+
+/** Imports files found on a page into the event and refreshes the card. */
+export function useImportLinkFiles(eventId: string) {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (urls: string[]) => importLinkFiles(eventId, urls),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['event', eventId] })
     },
   })
 }

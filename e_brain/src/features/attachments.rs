@@ -14,16 +14,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
+use crate::shared::attachments::{
+    AttachmentRow, MAX_FILE_BYTES, MAX_FILES_PER_EVENT, MAX_TOTAL_BYTES_PER_EVENT,
+    PendingAttachment, delete_row, insert_pending, load_row, mark_ready, owned_usage,
+    ready_usage_excluding, storage_key,
+};
 use crate::shared::error::AppError;
 use crate::shared::state::AppState;
 use crate::shared::storage::{Disposition, ObjectStorage};
 
-/// Maximum size of one attachment.
-const MAX_FILE_BYTES: i64 = 25 * 1024 * 1024;
-/// Maximum number of e_brain-owned attachments per event.
-const MAX_FILES_PER_EVENT: i64 = 10;
-/// Maximum total size of e_brain-owned attachments per event.
-const MAX_TOTAL_BYTES_PER_EVENT: i64 = 100 * 1024 * 1024;
 /// Abandoned uploads older than this are removed on the next create.
 const PENDING_TTL_HOURS: i64 = 1;
 
@@ -63,46 +62,10 @@ pub(crate) struct AttachmentUrlResponse {
     pub(crate) file_name: String,
 }
 
-/// One attachment as returned in the event card.
-#[derive(Debug, Serialize)]
-pub(crate) struct AttachmentView {
-    pub(crate) id: Uuid,
-    pub(crate) file_name: String,
-    pub(crate) content_type: String,
-    pub(crate) size_bytes: i64,
-    pub(crate) owner: String,
-    pub(crate) created_at: DateTime<Utc>,
-}
-
 /// Query for the presigned URL endpoint.
 #[derive(Debug, Deserialize)]
 pub(crate) struct AttachmentUrlQuery {
     pub(crate) disposition: Option<String>,
-}
-
-#[derive(Debug, sqlx::FromRow)]
-struct AttachmentRow {
-    id: Uuid,
-    file_name: String,
-    content_type: String,
-    size_bytes: i64,
-    storage_key: String,
-    owner: String,
-    status: String,
-    created_at: DateTime<Utc>,
-}
-
-impl From<AttachmentRow> for AttachmentView {
-    fn from(row: AttachmentRow) -> Self {
-        Self {
-            id: row.id,
-            file_name: row.file_name,
-            content_type: row.content_type,
-            size_bytes: row.size_bytes,
-            owner: row.owner,
-            created_at: row.created_at,
-        }
-    }
 }
 
 /// `POST /events/{id}/attachments` — creates a pending row and an upload ticket.
@@ -174,27 +137,7 @@ pub(crate) async fn delete_attachment(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Loads ready attachments for the event card.
-///
-/// # Errors
-///
-/// Returns [`AppError::Database`] when the query fails.
-pub(crate) async fn load_for_event(
-    pool: &SqlitePool,
-    event_id: Uuid,
-) -> Result<Vec<AttachmentView>, AppError> {
-    let rows: Vec<AttachmentRow> = sqlx::query_as(
-        "SELECT id, memory_event_id, file_name, content_type, size_bytes, storage_key, \
-         owner, status, created_at FROM memory_attachments \
-         WHERE memory_event_id = ? AND status = 'ready' ORDER BY rowid",
-    )
-    .bind(event_id)
-    .fetch_all(pool)
-    .await?;
-
-    Ok(rows.into_iter().map(AttachmentView::from).collect())
-}
-
+/// Creates a pending attachment row and a presigned upload ticket.
 async fn create_attachment_inner(
     pool: &SqlitePool,
     storage: &dyn ObjectStorage,
@@ -242,13 +185,7 @@ async fn create_attachment_inner(
 
     cleanup_stale_pending(pool, storage).await;
 
-    let (count, total_bytes): (i64, i64) = sqlx::query_as(
-        "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM memory_attachments \
-         WHERE memory_event_id = ? AND owner = 'e_brain' AND status IN ('pending', 'ready')",
-    )
-    .bind(event_id)
-    .fetch_one(pool)
-    .await?;
+    let (count, total_bytes) = owned_usage(pool, event_id).await?;
 
     if count >= MAX_FILES_PER_EVENT {
         return Err(AppError::BadRequest(format!(
@@ -262,22 +199,21 @@ async fn create_attachment_inner(
     }
 
     let id = Uuid::now_v7();
-    let storage_key = format!("memory/{}/{}", event_id.simple(), id.simple());
+    let storage_key = storage_key(event_id, id);
     let created_at = Utc::now();
 
-    sqlx::query(
-        "INSERT INTO memory_attachments (id, memory_event_id, file_name, content_type, \
-         size_bytes, storage_key, owner, status, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, 'e_brain', 'pending', ?)",
+    insert_pending(
+        pool,
+        PendingAttachment {
+            event_id,
+            id,
+            file_name: &file_name,
+            content_type: &content_type,
+            size_bytes: request.size_bytes,
+            storage_key: &storage_key,
+            created_at,
+        },
     )
-    .bind(id)
-    .bind(event_id)
-    .bind(file_name.as_str())
-    .bind(content_type.as_str())
-    .bind(request.size_bytes)
-    .bind(storage_key.as_str())
-    .bind(created_at)
-    .execute(pool)
     .await?;
 
     let ticket = storage.presign_put(&storage_key, &content_type).await?;
@@ -343,14 +279,7 @@ async fn confirm_attachment_inner(
         ));
     }
 
-    let ready_bytes: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(size_bytes), 0) FROM memory_attachments \
-         WHERE memory_event_id = ? AND owner = 'e_brain' AND status = 'ready' AND id != ?",
-    )
-    .bind(event_id)
-    .bind(attachment_id)
-    .fetch_one(pool)
-    .await?;
+    let ready_bytes = ready_usage_excluding(pool, event_id, attachment_id).await?;
 
     if ready_bytes + stored.size_bytes > MAX_TOTAL_BYTES_PER_EVENT {
         discard_attachment(pool, storage, &row).await;
@@ -359,11 +288,7 @@ async fn confirm_attachment_inner(
         ));
     }
 
-    sqlx::query("UPDATE memory_attachments SET size_bytes = ?, status = 'ready' WHERE id = ?")
-        .bind(stored.size_bytes)
-        .bind(attachment_id)
-        .execute(pool)
-        .await?;
+    mark_ready(pool, attachment_id, stored.size_bytes).await?;
 
     Ok(())
 }
@@ -426,10 +351,7 @@ async fn delete_attachment_inner(
     }
 
     // Metadata first: an orphaned object is recoverable, a lost row is not.
-    sqlx::query("DELETE FROM memory_attachments WHERE id = ?")
-        .bind(attachment_id)
-        .execute(pool)
-        .await?;
+    delete_row(pool, attachment_id).await?;
 
     if let Err(error) = storage.delete(&row.storage_key).await {
         tracing::warn!(
@@ -442,30 +364,8 @@ async fn delete_attachment_inner(
     Ok(())
 }
 
-async fn load_row(
-    pool: &SqlitePool,
-    event_id: Uuid,
-    attachment_id: Uuid,
-) -> Result<Option<AttachmentRow>, AppError> {
-    let row = sqlx::query_as(
-        "SELECT id, memory_event_id, file_name, content_type, size_bytes, storage_key, \
-         owner, status, created_at FROM memory_attachments \
-         WHERE id = ? AND memory_event_id = ?",
-    )
-    .bind(attachment_id)
-    .bind(event_id)
-    .fetch_optional(pool)
-    .await?;
-
-    Ok(row)
-}
-
 async fn discard_attachment(pool: &SqlitePool, storage: &dyn ObjectStorage, row: &AttachmentRow) {
-    if let Err(error) = sqlx::query("DELETE FROM memory_attachments WHERE id = ?")
-        .bind(row.id)
-        .execute(pool)
-        .await
-    {
+    if let Err(error) = delete_row(pool, row.id).await {
         tracing::warn!(attachment_id = %row.id, %error, "failed to remove rejected attachment row");
     }
 
@@ -529,6 +429,7 @@ mod tests {
 
     use super::*;
     use crate::db;
+    use crate::shared::attachments::load_for_event;
     use crate::shared::storage::fake::FakeStorage;
 
     async fn test_pool() -> SqlitePool {

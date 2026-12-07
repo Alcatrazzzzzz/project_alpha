@@ -18,12 +18,13 @@ use tracing_subscriber::EnvFilter;
 use crate::config::Config;
 use crate::features::{
     attachments, capture_event, event_detail, event_graph, graph, health, link_events,
-    search_memory, set_event_description, set_event_tag, tags,
+    link_preview, search_memory, set_event_description, set_event_tag, tags,
 };
 use crate::kafka::consumer::run_consumer;
 use crate::kafka::producer::build_producer;
 use crate::shared::embedding::Embedder;
 use crate::shared::error::AppError;
+use crate::shared::link_fetch::LinkFetcher;
 use crate::shared::state::AppState;
 use crate::shared::storage::{ObjectStorage, S3Storage};
 
@@ -41,6 +42,12 @@ fn build_router(state: AppState, web_dist: Option<&Path>) -> Router {
         .route("/events/{id}", get(event_detail::event_detail))
         .route("/events/{id}/children", post(link_events::link_children))
         .route("/events/{id}/graph", get(event_graph::event_graph))
+        .route("/links/preview", post(link_preview::preview_link))
+        .route("/links/file", get(link_preview::preview_file))
+        .route(
+            "/events/{id}/links/import",
+            post(link_preview::import_links),
+        )
         .route("/events/{id}/tag", patch(set_event_tag::set_event_tag))
         .route(
             "/events/{id}/description",
@@ -127,6 +134,7 @@ async fn main() -> Result<(), AppError> {
             None
         }
     };
+    let link_fetcher = Arc::new(LinkFetcher::new(config.link_fetch.max_concurrency)?);
     let state = AppState {
         db: pool,
         embedder,
@@ -134,6 +142,7 @@ async fn main() -> Result<(), AppError> {
         ack_producer,
         ack_topic: config.kafka.sync_topic.clone(),
         storage,
+        link_fetcher,
     };
 
     let consumer_state = state.clone();

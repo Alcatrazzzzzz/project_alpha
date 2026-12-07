@@ -1,10 +1,18 @@
 import { Pencil, X } from 'lucide-react'
 import { useState } from 'react'
-import { useSetEventDescription, useSetEventTag } from '../api/mutations'
+import { appendPageMetadata } from '../api/links'
+import {
+  useImportLinkFiles,
+  useSetEventDescription,
+  useSetEventTag,
+} from '../api/mutations'
 import { useEventDetail, useTags } from '../api/queries'
 import { formatEventTime } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
 import { AttachmentGrid } from './AttachmentGrid'
+import { DescriptionView } from './DescriptionView'
+import { LinkAwareTextarea } from './LinkAwareTextarea'
+import { LinkPreviewDialog } from './LinkPreviewDialog'
 
 interface DetailsPanelProps {
   eventId: string
@@ -46,8 +54,10 @@ export function EventDetailsContent({
   const tags = useTags()
   const setTag = useSetEventTag()
   const setDescription = useSetEventDescription()
+  const importLinks = useImportLinkFiles(eventId)
   const [editingDescription, setEditingDescription] = useState(false)
   const [descriptionDraft, setDescriptionDraft] = useState('')
+  const [parseUrl, setParseUrl] = useState<string | null>(null)
   const event = detail.data
   const selectedTagId =
     setTag.isPending && setTag.variables ? (setTag.variables.tagId ?? '') : (event?.tag?.id ?? '')
@@ -103,16 +113,17 @@ export function EventDetailsContent({
 
       {editingDescription ? (
         <div className="details__description-editor">
-          <label className="field">
+          <div className="field">
             <span className="field__label">Description</span>
-            <textarea
+            <LinkAwareTextarea
               value={descriptionDraft}
-              onChange={(changeEvent) => setDescriptionDraft(changeEvent.target.value)}
+              onChange={setDescriptionDraft}
               rows={4}
               autoFocus
               disabled={setDescription.isPending}
+              onParse={setParseUrl}
             />
-          </label>
+          </div>
           <div className="details__description-actions">
             <button
               type="button"
@@ -152,7 +163,7 @@ export function EventDetailsContent({
               <Pencil size={14} />
             </button>
           </div>
-          <p className="details__content details__description">{event.description}</p>
+          <DescriptionView text={event.description} onParse={setParseUrl} />
         </div>
       ) : (
         <button
@@ -162,6 +173,14 @@ export function EventDetailsContent({
         >
           Add description
         </button>
+      )}
+
+      {!editingDescription && setDescription.isError && (
+        <p className="details__error" role="alert">
+          {setDescription.error instanceof Error
+            ? setDescription.error.message
+            : 'Could not save the description.'}
+        </p>
       )}
 
       <dl className="details__facts">
@@ -215,6 +234,37 @@ export function EventDetailsContent({
       <button type="button" className="details__action" onClick={() => onNewChild(event.id)}>
         New child event
       </button>
+
+      {parseUrl && (
+        <LinkPreviewDialog
+          key={parseUrl}
+          sourceUrl={parseUrl}
+          onClose={() => setParseUrl(null)}
+          onAddDescription={(metadata) => {
+            const next = appendPageMetadata(
+              editingDescription ? descriptionDraft : event.description,
+              metadata,
+            )
+            if (editingDescription) {
+              setDescriptionDraft(next)
+            } else {
+              setDescription.mutate({ id: event.id, description: next || null })
+            }
+            setParseUrl(null)
+          }}
+          onImport={async (urls) => {
+            const result = await importLinks.mutateAsync(urls)
+            const failed = result.results.filter((item) => item.status === 'failed')
+            if (failed.length > 0) {
+              throw new Error(
+                `${failed.length} file(s) could not be imported: ${
+                  failed[0].error ?? 'unknown error'
+                }`,
+              )
+            }
+          }}
+        />
+      )}
     </div>
   )
 }

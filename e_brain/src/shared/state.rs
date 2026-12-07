@@ -7,6 +7,7 @@ use rdkafka::producer::FutureProducer;
 use sqlx::SqlitePool;
 
 use crate::shared::embedding::Embedder;
+use crate::shared::link_fetch::LinkFetcher;
 use crate::shared::storage::ObjectStorage;
 
 /// Handlers receive this through `axum::extract::State`.
@@ -24,6 +25,8 @@ pub(crate) struct AppState {
     pub(crate) ack_topic: String,
     /// Attachment storage; `None` disables attachment endpoints.
     pub(crate) storage: Option<Arc<dyn ObjectStorage>>,
+    /// SSRF-safe client used by the link preview feature.
+    pub(crate) link_fetcher: Arc<LinkFetcher>,
 }
 
 // Axum requires state to be `Send + Sync + 'static`; fail at compile time if that regresses.

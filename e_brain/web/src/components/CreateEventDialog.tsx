@@ -2,10 +2,13 @@ import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { uploadAttachment, validateAttachmentFiles } from '../api/attachments'
+import { appendPageMetadata, importLinkFiles } from '../api/links'
 import { useCreateEvent, useCreateTag } from '../api/mutations'
 import type { TagSummary } from '../api/tags'
 import { formatFileSize, toDateTimeLocal } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
+import { LinkAwareTextarea } from './LinkAwareTextarea'
+import { LinkPreviewDialog } from './LinkPreviewDialog'
 
 interface CreateEventDialogProps {
   parentId: string | null
@@ -39,6 +42,8 @@ export function CreateEventDialog({
   const [createdId, setCreatedId] = useState<string | null>(null)
   const [uploadingName, setUploadingName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [parseUrl, setParseUrl] = useState<string | null>(null)
+  const [pendingLinkUrls, setPendingLinkUrls] = useState<string[]>([])
   const busy = createTag.isPending || createEvent.isPending || uploadingName !== null
   const locked = createdId !== null
 
@@ -112,6 +117,21 @@ export function CreateEventDialog({
         await uploadAttachment(eventId, file)
       }
 
+      if (pendingLinkUrls.length > 0) {
+        setUploadingName('files from the link')
+        const imported = await importLinkFiles(eventId, pendingLinkUrls)
+        const failed = imported.results.filter((item) => item.status === 'failed')
+        if (failed.length > 0) {
+          setUploadingName(null)
+          setError(
+            `Event created, but ${failed.length} file(s) from the link could not be imported: ${
+              failed[0].error ?? 'unknown error'
+            }. Open the event to add them from the card.`,
+          )
+          return
+        }
+      }
+
       setUploadingName(null)
       onCreated(eventId)
     } catch (cause) {
@@ -149,15 +169,16 @@ export function CreateEventDialog({
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) {
-          onClose()
-        }
-      }}
-    >
+    <>
+      <div
+        className="modal-backdrop"
+        role="presentation"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !busy) {
+            onClose()
+          }
+        }}
+      >
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="create-event-title">
         <form className="modal__form" onSubmit={(event) => void handleSubmit(event)}>
           <div className="panel__header">
@@ -192,16 +213,17 @@ export function CreateEventDialog({
               />
             </label>
 
-            <label className="field">
+            <div className="field">
               <span className="field__label">Description (optional)</span>
-              <textarea
+              <LinkAwareTextarea
                 value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={setDescription}
                 rows={3}
                 placeholder="Any details worth remembering"
                 disabled={locked}
+                onParse={setParseUrl}
               />
-            </label>
+            </div>
 
             <div className="field-row">
               <label className="field">
@@ -327,6 +349,21 @@ export function CreateEventDialog({
                 )}
               </div>
 
+              {pendingLinkUrls.length > 0 && (
+                <p className="modal__note">
+                  {pendingLinkUrls.length} file(s) from the link will be imported after
+                  the event is created.{' '}
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => setPendingLinkUrls([])}
+                    disabled={busy || locked}
+                  >
+                    Clear
+                  </button>
+                </p>
+              )}
+
               <p className="modal__note">
                 Images, PDF, DOCX, or audio; up to 25 MiB each, 10 files and 100 MiB total.
               </p>
@@ -364,6 +401,22 @@ export function CreateEventDialog({
           </div>
         </form>
       </div>
-    </div>
+      </div>
+
+      {parseUrl && (
+        <LinkPreviewDialog
+          key={parseUrl}
+          sourceUrl={parseUrl}
+          onClose={() => setParseUrl(null)}
+          onAddDescription={(metadata) => {
+            setDescription((current) => appendPageMetadata(current, metadata))
+            setParseUrl(null)
+          }}
+          onImport={async (urls) => {
+            setPendingLinkUrls(urls)
+          }}
+        />
+      )}
+    </>
   )
 }

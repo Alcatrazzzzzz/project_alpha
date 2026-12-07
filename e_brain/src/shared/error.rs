@@ -49,6 +49,12 @@ pub(crate) enum AppError {
     /// An object storage operation failed.
     #[error("storage error: {0}")]
     Storage(String),
+    /// Fetching a remote page or file failed.
+    #[error("upstream error: {0}")]
+    Upstream(String),
+    /// A remote request timed out.
+    #[error("upstream timeout: {0}")]
+    UpstreamTimeout(String),
 }
 
 impl IntoResponse for AppError {
@@ -80,6 +86,14 @@ impl IntoResponse for AppError {
                     StatusCode::SERVICE_UNAVAILABLE,
                     "storage service unavailable".to_owned(),
                 )
+            }
+            Self::Upstream(message) => {
+                tracing::warn!(error = %self, "upstream request failed");
+                (StatusCode::BAD_GATEWAY, message.clone())
+            }
+            Self::UpstreamTimeout(message) => {
+                tracing::warn!(error = %self, "upstream request timed out");
+                (StatusCode::GATEWAY_TIMEOUT, message.clone())
             }
             other => {
                 tracing::error!(error = %other, "request failed");
