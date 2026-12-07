@@ -49,6 +49,7 @@
 с относительным путём к файлу. Показывай PNG (другие форматы требуют ImageMagick, которого нет на Windows).
 Не предлагай открыть файл вручную — вызывай инструмент.
 Если терминал не рисует графику, под вызовом будет кнопка `Open image` для открытия в системном просмотрщике.
+Не сохраняй картинки в `docs/sessions/` — эта папка только для текстовых логов; используй временный каталог.
 
 ## Code Intelligence
 
@@ -77,6 +78,7 @@
 <!-- claude-reflect: learned rules (saved from the band; edit freely) -->
 ## Learned rules
 - Store session data files only in docs/sessions, never in the web folder or repo root.
+- Never save images/screenshots in docs/sessions or other session-documentation folders — keep them text-only.
 - Always use relative paths instead of absolute paths in this project.
 - Always sanitize session logs in docs/sessions: strip absolute paths, usernames, temp dirs and other private/machine-specific info.
 - After completing an ADR, also update the README accordingly.
