@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import type { TagSummary } from '../api/tags'
 import { useInteractionLock } from '../lib/interactionLock'
+import { SearchSection, type SearchControls } from './SearchSection'
 import { TimelineScrubber } from './TimelineScrubber'
 
 interface TimelineControls {
@@ -22,6 +23,7 @@ interface FilterPanelProps {
   onShowAll: () => void
   onClose: () => void
   time: TimelineControls | null
+  search: SearchControls
 }
 
 /**
@@ -36,6 +38,7 @@ export function FilterPanel({
   onShowAll,
   onClose,
   time,
+  search,
 }: FilterPanelProps) {
   useInteractionLock()
 
@@ -53,6 +56,10 @@ export function FilterPanel({
           <TimelineScrubber variant="panel" {...time} />
         </section>
       )}
+      <section className="filter-panel__section filter-panel__section--search">
+        <h3 className="filter-panel__section-title">Search</h3>
+        <SearchSection {...search} />
+      </section>
       <section className="filter-panel__section filter-panel__section--tags">
         <h3 className="filter-panel__section-title">Tags</h3>
         <p className="filter-panel__hint">Hidden tags fade out in the graph.</p>

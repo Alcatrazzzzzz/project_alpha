@@ -1,9 +1,10 @@
 import { Clock, Focus, Map as MapIcon, Minus, Plus, SlidersHorizontal } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useGraph, useTags } from '../api/queries'
+import { useGraph, useSearch, useTags } from '../api/queries'
 import type { GroupingMode } from '../graph/flatLayout'
-import { dimmedIds, filterGraph, timeDomain } from '../graph/timeline'
+import { classifySearchResults } from '../graph/searchResults'
+import { dimmedIds, filterGraph, isInRange, timeDomain } from '../graph/timeline'
 import type { FocusAnchor, GraphControls } from '../graph/types'
 import { CreateEventDialog } from './CreateEventDialog'
 import { DetailsPanel } from './DetailsPanel'
@@ -36,9 +37,16 @@ interface FocusSelection {
   anchor: FocusAnchor | null
 }
 
+interface PendingFlight {
+  id: string
+  token: number
+}
+
 export function GraphStage() {
   const { data, isError, isPending, refetch } = useGraph()
   const tags = useTags()
+  const [searchQuery, setSearchQuery] = useState('')
+  const search = useSearch(searchQuery)
   const domain = useMemo(() => (data ? timeDomain(data.range, data.nodes) : null), [data])
   const [selection, setSelection] = useState<Selection | null>(null)
   const [isolate, setIsolate] = useState(false)
@@ -46,12 +54,15 @@ export function GraphStage() {
   const [hiddenTags, setHiddenTags] = useState<ReadonlySet<string>>(() => new Set())
   const [focus, setFocus] = useState<FocusSelection | null>(null)
   const [closing, setClosing] = useState(false)
+  const [pendingFlight, setPendingFlight] = useState<PendingFlight | null>(null)
   const [traveled, setTraveled] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [createParent, setCreateParent] = useState<string | null>(null)
   const [displayMode, setDisplayMode] = useState<DisplayMode>('timeline')
   const [grouping, setGrouping] = useState<GroupingMode>('year')
   const graphControls = useRef<GraphControls | null>(null)
+  const flightToken = useRef(0)
+  const pendingFlightRef = useRef<PendingFlight | null>(null)
   const narrow = useNarrowViewport()
   const selectedId = focus?.id ?? null
   const nodeById = useMemo(
@@ -66,6 +77,7 @@ export function GraphStage() {
     if (narrow) {
       setFocus(null)
       setClosing(false)
+      returnToAxis()
 
       return
     }
@@ -78,6 +90,10 @@ export function GraphStage() {
 
       return
     }
+    if (pendingFlight) {
+      flightToken.current += 1
+      setPendingFlight(null)
+    }
     setClosing(false)
     setFocus((previous) => (previous?.id === id ? previous : { id, anchor }))
   }
@@ -85,6 +101,36 @@ export function GraphStage() {
   const openFocus = (id: string) => {
     setClosing(false)
     setFocus({ id, anchor: null })
+  }
+
+  const handleSearchPick = (id: string) => {
+    const node = nodeById.get(id)
+    if (node) {
+      const tagKey = node.tag?.id ?? 'untagged'
+      if (hiddenTags.has(tagKey)) {
+        setHiddenTags((previous) => {
+          const next = new Set(previous)
+          next.delete(tagKey)
+
+          return next
+        })
+      }
+      if (!isInRange(node, from, to)) {
+        setSelection(null)
+      }
+    }
+    setClosing(false)
+    setFocus(null)
+    setFiltersOpen(false)
+    if (!node || narrow || displayMode === 'flat') {
+      setPendingFlight(null)
+      openFocus(id)
+
+      return
+    }
+    const token = flightToken.current + 1
+    flightToken.current = token
+    setPendingFlight({ id, token })
   }
 
   useEffect(() => {
@@ -98,6 +144,9 @@ export function GraphStage() {
       if (narrow) {
         setFocus(null)
         setClosing(false)
+        if (displayMode === 'timeline') {
+          graphControls.current?.focusAxis?.()
+        }
       } else {
         setClosing(true)
       }
@@ -105,7 +154,7 @@ export function GraphStage() {
     window.addEventListener('keydown', handleKeyDown)
 
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [focus, narrow])
+  }, [focus, narrow, displayMode])
 
   // The selection is tied to the current domain, so a refetched range resets it
   // without a state-syncing effect.
@@ -130,6 +179,81 @@ export function GraphStage() {
     () => (data ? (isolate ? filterGraph(data, from, to) : data) : null),
     [data, isolate, from, to],
   )
+  const searchResults = useMemo(
+    () =>
+      classifySearchResults(search.data?.items ?? [], {
+        nodeById,
+        from,
+        to,
+        hiddenTags,
+      }),
+    [search.data, nodeById, from, to, hiddenTags],
+  )
+  const hiddenCount = searchResults.filter((result) => result.hidden).length
+
+  const returnToAxis = () => {
+    if (displayMode === 'timeline') {
+      graphControls.current?.focusAxis?.()
+    }
+  }
+
+  useEffect(() => {
+    pendingFlightRef.current = pendingFlight
+  }, [pendingFlight])
+
+  useEffect(() => {
+    if (!pendingFlight || displayMode !== 'timeline') {
+      return
+    }
+    let cancelled = false
+    let frame = 0
+    let attempts = 0
+    const token = pendingFlight.token
+    const id = pendingFlight.id
+    const finish = () => {
+      setPendingFlight(null)
+      setClosing(false)
+      setFocus({ id, anchor: null })
+    }
+    const attempt = () => {
+      if (cancelled || pendingFlightRef.current?.token !== token) {
+        return
+      }
+      const started = graphControls.current?.focusNode?.(id, {
+        onArrive: () => {
+          if (cancelled || pendingFlightRef.current?.token !== token) {
+            return
+          }
+          finish()
+        },
+      })
+      if (started) {
+        return
+      }
+      attempts += 1
+      if (attempts > 60) {
+        finish()
+
+        return
+      }
+      frame = requestAnimationFrame(attempt)
+    }
+    frame = requestAnimationFrame(attempt)
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+    }
+  }, [pendingFlight, displayMode, visible])
+
+  const selectDisplayMode = (mode: DisplayMode) => {
+    if (mode !== 'timeline' && pendingFlight) {
+      setPendingFlight(null)
+      setClosing(false)
+      setFocus({ id: pendingFlight.id, anchor: null })
+    }
+    setDisplayMode(mode)
+  }
 
   const toggleTag = (key: string) => {
     setHiddenTags((previous) => {
@@ -272,7 +396,7 @@ export function GraphStage() {
               className="stage-segmented__option"
               aria-pressed={displayMode === 'timeline'}
               title="Timeline view"
-              onClick={() => setDisplayMode('timeline')}
+              onClick={() => selectDisplayMode('timeline')}
             >
               <Clock size={14} />
               <span className="stage-segmented__label">Timeline</span>
@@ -282,7 +406,7 @@ export function GraphStage() {
               className="stage-segmented__option"
               aria-pressed={displayMode === 'flat'}
               title="Grouped map view"
-              onClick={() => setDisplayMode('flat')}
+              onClick={() => selectDisplayMode('flat')}
             >
               <MapIcon size={14} />
               <span className="stage-segmented__label">Groups</span>
@@ -385,6 +509,18 @@ export function GraphStage() {
                   }
                 : null
             }
+            search={{
+              query: searchQuery,
+              onQueryChange: setSearchQuery,
+              onClear: () => setSearchQuery(''),
+              isPending: search.isFetching,
+              isError: search.isError,
+              errorMessage:
+                search.error instanceof Error ? search.error.message : null,
+              results: searchResults,
+              hiddenCount,
+              onPick: handleSearchPick,
+            }}
           />
         )}
 
@@ -394,6 +530,7 @@ export function GraphStage() {
             onClose={() => {
               setFocus(null)
               setClosing(false)
+              returnToAxis()
             }}
             onNewChild={(id) => {
               setCreateParent(id)
@@ -413,6 +550,7 @@ export function GraphStage() {
             onClosed={() => {
               setFocus(null)
               setClosing(false)
+              returnToAxis()
             }}
             onNewChild={(id) => {
               setCreateParent(id)

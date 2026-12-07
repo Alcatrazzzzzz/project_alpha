@@ -1,6 +1,6 @@
 //! `GET /search` — hybrid lexical and semantic search over memory events.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::Json;
 use axum::extract::{Query, State};
@@ -95,7 +95,7 @@ pub(crate) async fn search_memory(
         }
     };
 
-    let ranked = fuse_rankings(&lexical, &semantic, limit);
+    let ranked = fuse_hybrid(&lexical, &semantic, limit);
     let items = load_hits(&state.db, &ranked).await?;
 
     Ok(Json(SearchResponse {
@@ -151,16 +151,45 @@ async fn semantic_candidates(
         .collect())
 }
 
-/// Builds a safe FTS5 query from free text: every token becomes a quoted term.
+/// Builds a safe FTS5 query from free text: tokens of three or more characters
+/// become quoted prefixes, shorter ones stay exact to avoid matching half the index.
 fn fts_query(text: &str) -> String {
     let terms: Vec<String> = text
         .split_whitespace()
         .map(|token| token.replace('"', ""))
+        .map(|token| {
+            token
+                .trim_matches(|character: char| !character.is_alphanumeric() && character != '_')
+                .to_owned()
+        })
         .filter(|token| !token.is_empty())
-        .map(|token| format!("\"{token}\""))
+        .map(|token| {
+            if token.chars().count() >= 3 {
+                format!("\"{token}\"*")
+            } else {
+                format!("\"{token}\"")
+            }
+        })
         .collect();
 
     terms.join(" AND ")
+}
+
+/// Keeps lexical matches when there are any: the semantic stage only re-ranks
+/// them. Semantic recall fills the list only when nothing matched by words.
+fn fuse_hybrid(lexical: &[Uuid], semantic: &[Uuid], limit: usize) -> Vec<(Uuid, f64)> {
+    if lexical.is_empty() {
+        return fuse_rankings(lexical, semantic, limit);
+    }
+
+    let lexical_ids: HashSet<Uuid> = lexical.iter().copied().collect();
+    let semantic: Vec<Uuid> = semantic
+        .iter()
+        .copied()
+        .filter(|event_id| lexical_ids.contains(event_id))
+        .collect();
+
+    fuse_rankings(lexical, &semantic, limit)
 }
 
 /// Merges rankings with reciprocal rank fusion and truncates to `limit`.
@@ -317,9 +346,14 @@ mod tests {
     }
 
     #[test]
-    fn fts_query_quotes_tokens_and_strips_operators() {
-        assert_eq!(fts_query("Kafka E2E"), "\"Kafka\" AND \"E2E\"");
+    fn fts_query_quotes_prefixes_and_strips_operators() {
+        assert_eq!(fts_query("Kafka E2E"), "\"Kafka\"* AND \"E2E\"*");
         assert_eq!(fts_query("a\" OR b"), "\"a\" AND \"OR\" AND \"b\"");
+        assert_eq!(fts_query("  univers,  "), "\"univers\"*");
+        assert_eq!(
+            fts_query("when did I move"),
+            "\"when\"* AND \"did\"* AND \"I\" AND \"move\"*"
+        );
         assert_eq!(fts_query("   "), "");
     }
 
@@ -364,6 +398,43 @@ mod tests {
             .expect("lexical search succeeds");
 
         assert_eq!(candidates, vec![event]);
+    }
+
+    #[tokio::test]
+    async fn lexical_candidates_match_word_prefixes() {
+        let pool = test_pool().await;
+        let university = insert_event(&pool, "Started university", "student", None).await;
+        let unrelated = insert_event(&pool, "Doctor", "appointment", None).await;
+
+        let candidates = lexical_candidates(&pool, "univers")
+            .await
+            .expect("lexical search succeeds");
+
+        assert_eq!(candidates, vec![university]);
+        assert!(!candidates.contains(&unrelated));
+    }
+
+    #[test]
+    fn lexical_matches_suppress_semantic_only_hits() {
+        let lexical = vec![Uuid::now_v7(), Uuid::now_v7()];
+        let semantic_only = Uuid::now_v7();
+        let semantic = vec![lexical[1], semantic_only, lexical[0]];
+
+        let fused = fuse_hybrid(&lexical, &semantic, 50);
+
+        assert_eq!(fused.len(), 2);
+        assert!(fused.iter().any(|(event_id, _)| *event_id == lexical[0]));
+        assert!(fused.iter().any(|(event_id, _)| *event_id == lexical[1]));
+        assert!(!fused.iter().any(|(event_id, _)| *event_id == semantic_only));
+    }
+
+    #[test]
+    fn semantic_hits_are_used_when_nothing_matches_by_words() {
+        let semantic = vec![Uuid::now_v7(), Uuid::now_v7()];
+
+        let fused = fuse_hybrid(&[], &semantic, 50);
+
+        assert_eq!(fused.len(), 2);
     }
 
     #[tokio::test]

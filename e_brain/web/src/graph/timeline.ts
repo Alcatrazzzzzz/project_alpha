@@ -45,7 +45,11 @@ export function timeDomain(range: GraphRange, nodes: GraphNode[]): TimeDomain | 
 }
 
 /** Whether the event's `occurred_at` falls inside the inclusive range. */
-export function isInRange(node: GraphNode, from: number, to: number): boolean {
+export function isInRange(
+  node: Pick<GraphNode, 'occurred_at'>,
+  from: number,
+  to: number,
+): boolean {
   const time = parseTime(node.occurred_at)
 
   return time !== null && time >= from && time <= to

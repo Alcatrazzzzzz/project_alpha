@@ -153,6 +153,8 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [023](e_brain/docs/decisions/023-window-size-modes.md) | Three window size modes for the event card and dialogs |
 | [024](e_brain/docs/decisions/024-description-link-parser.md) | Link parser in the event description |
 | [025](e_brain/docs/decisions/025-markdown-description-editor.md) | Markdown description editor with a visual mode |
+| [026](e_brain/docs/decisions/026-search-ui-focus-flight.md) | Event search in the filter panel and camera flight |
+| [027](e_brain/docs/decisions/027-search-prefix-lexical-first.md) | Prefix FTS and lexical-first ranking |
 
 ### Stack
 

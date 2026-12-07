@@ -35,6 +35,7 @@ import {
   type SimNode,
 } from './buildGraph'
 import { planHoverWave } from './hoverWave'
+import { easeOut, FLIGHT_MS, FOCUS_FLIGHT_MS, lerp } from './motion'
 import {
   CORE_COLOR,
   FOG_COLOR,
@@ -54,6 +55,8 @@ type SimEngine = ForceGraph3DInstance<SimNode, SimLink>
 const START_OFFSET = 1000
 const MIN_OFFSET = 160
 const MAX_OFFSET = 6000
+/** Closest the camera settles when it focuses a search result. */
+const FOCUS_MAX_OFFSET = 900
 const MIN_TARGET_Z = -TIMELINE_DEPTH - 50
 const MAX_TARGET_Z = 300
 
@@ -184,6 +187,24 @@ interface CameraRig {
   lookY: number
   lookXTarget: number
   lookYTarget: number
+}
+
+/** The six values a programmatic camera flight interpolates. */
+interface CameraTarget {
+  depth: number
+  offset: number
+  x: number
+  y: number
+  lookX: number
+  lookY: number
+}
+
+interface CameraFlight {
+  start: number
+  duration: number
+  from: CameraTarget
+  to: CameraTarget
+  onArrive?: () => void
 }
 
 /** Everything the render loop needs to fade one node and place its label. */
@@ -322,6 +343,56 @@ export function GraphCanvas({
     let lastDepth = rig.depth
     let lastDirection = 0
 
+    let flight: CameraFlight | null = null
+
+    const snapshotRig = (): CameraTarget => ({
+      depth: rig.depth,
+      offset: rig.offset,
+      x: rig.x,
+      y: rig.y,
+      lookX: rig.lookX,
+      lookY: rig.lookY,
+    })
+
+    const sameTarget = (first: CameraTarget, second: CameraTarget): boolean =>
+      Math.abs(first.depth - second.depth) < 0.5 &&
+      Math.abs(first.offset - second.offset) < 0.5 &&
+      Math.abs(first.x - second.x) < 0.5 &&
+      Math.abs(first.y - second.y) < 0.5 &&
+      Math.abs(first.lookX - second.lookX) < 1e-4 &&
+      Math.abs(first.lookY - second.lookY) < 1e-4
+
+    const applyTarget = (target: CameraTarget) => {
+      rig.depth = rig.depthTarget = target.depth
+      rig.offset = rig.offsetTarget = target.offset
+      rig.x = rig.xTarget = target.x
+      rig.y = rig.yTarget = target.y
+      rig.lookX = rig.lookXTarget = target.lookX
+      rig.lookY = rig.lookYTarget = target.lookY
+    }
+
+    const flyTo = (
+      target: CameraTarget,
+      onArrive?: () => void,
+      duration = FLIGHT_MS,
+    ) => {
+      rig.momentum = 0
+      flight = null
+      if (prefersReducedMotion || sameTarget(snapshotRig(), target)) {
+        applyTarget(target)
+        onArrive?.()
+        return
+      }
+      flight = {
+        start: performance.now(),
+        duration,
+        from: snapshotRig(),
+        to: target,
+        onArrive,
+      }
+      handlersRef.current.onTraveled?.()
+    }
+
     const placeYearLabel = (
       sprite: Sprite,
       year: number,
@@ -385,6 +456,10 @@ export function GraphCanvas({
     })
 
     let hoveredId: string | null = null
+    /** Hover forced while the camera flies to a search result. */
+    let forcedHoverId: string | null = null
+    /** True from the moment a search pick arrives until the card closes. */
+    let focusLocked = false
     let wave: { startedAt: number; entries: WaveEntry[] } | null = null
     let fade: { startedAt: number; from: number } | null = null
 
@@ -703,26 +778,52 @@ export function GraphCanvas({
     let frozen = false
     let frame = 0
 
-    const step = () => {
-      rig.momentum *= WHEEL_FRICTION
-      if (Math.abs(rig.momentum) > 0.02) {
-        const before = rig.depthTarget
-        rig.depthTarget = Math.min(
-          Math.max(before + rig.momentum, MIN_TARGET_Z),
-          MAX_TARGET_Z,
-        )
-        if (rig.depthTarget === before) {
-          rig.momentum = 0
+    const step = (now: number) => {
+      if (flight) {
+        const active = flight
+        const progress =
+          active.duration > 0
+            ? Math.min((now - active.start) / active.duration, 1)
+            : 1
+        const eased = easeOut(progress)
+        rig.depth = lerp(active.from.depth, active.to.depth, eased)
+        rig.offset = lerp(active.from.offset, active.to.offset, eased)
+        rig.x = lerp(active.from.x, active.to.x, eased)
+        rig.y = lerp(active.from.y, active.to.y, eased)
+        rig.lookX = lerp(active.from.lookX, active.to.lookX, eased)
+        rig.lookY = lerp(active.from.lookY, active.to.lookY, eased)
+        rig.depthTarget = rig.depth
+        rig.offsetTarget = rig.offset
+        rig.xTarget = rig.x
+        rig.yTarget = rig.y
+        rig.lookXTarget = rig.lookX
+        rig.lookYTarget = rig.lookY
+        if (progress >= 1) {
+          applyTarget(active.to)
+          flight = null
+          active.onArrive?.()
         }
       } else {
-        rig.momentum = 0
+        rig.momentum *= WHEEL_FRICTION
+        if (Math.abs(rig.momentum) > 0.02) {
+          const before = rig.depthTarget
+          rig.depthTarget = Math.min(
+            Math.max(before + rig.momentum, MIN_TARGET_Z),
+            MAX_TARGET_Z,
+          )
+          if (rig.depthTarget === before) {
+            rig.momentum = 0
+          }
+        } else {
+          rig.momentum = 0
+        }
+        rig.depth += (rig.depthTarget - rig.depth) * DEPTH_EASE
+        rig.offset += (rig.offsetTarget - rig.offset) * MOVE_EASE
+        rig.x += (rig.xTarget - rig.x) * MOVE_EASE
+        rig.y += (rig.yTarget - rig.y) * MOVE_EASE
+        rig.lookX += (rig.lookXTarget - rig.lookX) * LOOK_EASE
+        rig.lookY += (rig.lookYTarget - rig.lookY) * LOOK_EASE
       }
-      rig.depth += (rig.depthTarget - rig.depth) * DEPTH_EASE
-      rig.offset += (rig.offsetTarget - rig.offset) * MOVE_EASE
-      rig.x += (rig.xTarget - rig.x) * MOVE_EASE
-      rig.y += (rig.yTarget - rig.y) * MOVE_EASE
-      rig.lookX += (rig.lookXTarget - rig.lookX) * LOOK_EASE
-      rig.lookY += (rig.lookYTarget - rig.lookY) * LOOK_EASE
 
       camera.position.set(rig.x, rig.y, rig.depth + rig.offset)
       camera.quaternion.setFromEuler(
@@ -993,7 +1094,7 @@ export function GraphCanvas({
       syncFreeze()
     }
     const handleMouseMove = (event: MouseEvent) => {
-      if (frozen) {
+      if (frozen || flight || focusLocked) {
         return
       }
       const rect = element.getBoundingClientRect()
@@ -1002,7 +1103,7 @@ export function GraphCanvas({
     }
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault()
-      if (frozen) {
+      if (frozen || flight || focusLocked) {
         return
       }
       const scale =
@@ -1042,6 +1143,64 @@ export function GraphCanvas({
           rig.offsetTarget = Math.min(
             Math.max(rig.offsetTarget * factor, MIN_OFFSET),
             MAX_OFFSET,
+          )
+        },
+        focusNode: (id, options) => {
+          // Lock manual camera input from the very first attempt, so retries
+          // before the node is rendered cannot move the view.
+          focusLocked = true
+          const visual = visuals.get(id)
+          if (!visual) {
+            return false
+          }
+          // Start the hover glow immediately so the node lights up while the
+          // camera is still travelling.
+          forcedHoverId = id
+          hoveredId = id
+          if (dimmedRef.current.has(id)) {
+            startFade()
+          } else {
+            startWave(id)
+          }
+          const node = visual.node
+          flyTo(
+            {
+              depth: Math.min(
+                Math.max(node.z ?? 0, MIN_TARGET_Z),
+                MAX_TARGET_Z,
+              ),
+              offset: Math.min(
+                Math.max(rig.offset, MIN_OFFSET),
+                FOCUS_MAX_OFFSET,
+              ),
+              x: node.x ?? 0,
+              y: node.y ?? 0,
+              lookX: 0,
+              lookY: 0,
+            },
+            options?.onArrive,
+            FOCUS_FLIGHT_MS,
+          )
+
+          return true
+        },
+        focusAxis: (options) => {
+          focusLocked = false
+          if (forcedHoverId !== null) {
+            forcedHoverId = null
+            hoveredId = null
+            startFade()
+          }
+          flyTo(
+            {
+              depth: rig.depth,
+              offset: rig.offset,
+              x: 0,
+              y: 0,
+              lookX: 0,
+              lookY: 0,
+            },
+            options?.onArrive,
           )
         },
       }
@@ -1134,6 +1293,18 @@ export function GraphCanvas({
       const hit = pickAt(event)
       if (hit === 'link') {
         return
+      }
+      if (hit) {
+        // A direct pick overrides a programmatic flight and its locks.
+        flight = null
+        focusLocked = false
+        forcedHoverId = null
+        hoveredId = hit.id
+        if (dimmedRef.current.has(hit.id)) {
+          startFade()
+        } else {
+          startWave(hit.id)
+        }
       }
       handlersRef.current.onSelect?.(
         hit?.id ?? null,
@@ -1245,6 +1416,9 @@ export function GraphCanvas({
       .warmupTicks(30)
       .cooldownTicks(180)
       .onNodeHover((node) => {
+        if (forcedHoverId !== null || focusLocked) {
+          return
+        }
         const nextId = node?.id ?? null
         if (nextId === hoveredId) {
           return
@@ -1308,6 +1482,7 @@ export function GraphCanvas({
     resizeObserver.observe(element)
 
     const resetObjects = () => {
+      flight = null
       wave = null
       fade = null
       showGlowHeads(0)
@@ -1324,6 +1499,8 @@ export function GraphCanvas({
       linkObjects.clear()
       labelLayer.replaceChildren()
       hoveredId = null
+      forcedHoverId = null
+      focusLocked = false
     }
     resetObjectsRef.current = resetObjects
 

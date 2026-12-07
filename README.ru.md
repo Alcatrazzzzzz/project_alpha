@@ -154,6 +154,8 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 | [023](e_brain/docs/decisions/023-window-size-modes.md) | Три режима размера окон события и диалогов |
 | [024](e_brain/docs/decisions/024-description-link-parser.md) | Парсер ссылок в описании события |
 | [025](e_brain/docs/decisions/025-markdown-description-editor.md) | Markdown-редактор описания с визуальным режимом |
+| [026](e_brain/docs/decisions/026-search-ui-focus-flight.md) | Поиск событий в панели фильтров и полёт камеры |
+| [027](e_brain/docs/decisions/027-search-prefix-lexical-first.md) | Префиксный FTS и приоритет лексических совпадений |
 
 ### Стек
 

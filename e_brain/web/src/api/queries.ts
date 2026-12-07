@@ -1,8 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useDebouncedValue } from '../lib/useDebouncedValue'
 import { fetchAttachmentUrl, type AttachmentDisposition } from './attachments'
 import { fetchEventDetail } from './events'
 import { fetchHealth } from './health'
 import { fetchGraph } from './graph'
+import { fetchSearch, SEARCH_LIMIT } from './search'
 import { fetchTags } from './tags'
 
 /** Polls `/health` so the header reflects the service state. */
@@ -30,6 +32,20 @@ export function useTags() {
     queryKey: ['tags'],
     queryFn: ({ signal }) => fetchTags(signal),
     staleTime: 30_000,
+  })
+}
+
+/** Live hybrid search over memory events, debounced while the user types. */
+export function useSearch(rawQuery: string) {
+  const query = useDebouncedValue(rawQuery.trim(), 400)
+
+  return useQuery({
+    queryKey: ['search', query],
+    queryFn: ({ signal }) => fetchSearch(query, SEARCH_LIMIT, signal),
+    enabled: query.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    retry: false,
   })
 }
 

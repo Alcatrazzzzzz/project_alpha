@@ -59,6 +59,15 @@ export function readBoolean(record: Record<string, unknown>, key: string): boole
   return value
 }
 
+export function readNumber(record: Record<string, unknown>, key: string): number {
+  const value = record[key]
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`field ${key} is missing`)
+  }
+
+  return value
+}
+
 /** Reads a JSON body and reports the server's error message for non-2xx responses. */
 export async function readJsonResponse(response: Response, label: string): Promise<unknown> {
   if (!response.ok) {
