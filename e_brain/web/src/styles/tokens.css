@@ -38,7 +38,7 @@
 
   /* Всплывающие слои */
   --color-shadow: #131312;
-  --color-backdrop: color-mix(in srgb, #141413 45%, transparent);
+  --color-backdrop: color-mix(in srgb, #141413 85%, transparent);
 
   /* Радиусы */
   --radius-control-sm: 6px;
