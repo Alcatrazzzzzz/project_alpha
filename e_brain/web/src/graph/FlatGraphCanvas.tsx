@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import {
   AdditiveBlending,
+  BufferAttribute,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
@@ -59,6 +60,10 @@ const FIT_SPAN = 0.92
 const PICK_PADDING = 8
 /** Star count of the decorative dust field. */
 const STAR_COUNT = 1200
+/** Screen-space padding of the star tile around the viewport, in pixels. */
+const STAR_MARGIN = 96
+/** Share of the camera pan the star field follows, for depth separation. */
+const STAR_PARALLAX = 0.12
 /** Group labels disappear when the region gets smaller than this on screen. */
 const MIN_GROUP_LABEL_RADIUS = 6
 /** Pointer travel below this threshold still counts as a click. */
@@ -470,20 +475,22 @@ export function FlatGraphCanvas({
     }
 
     // --- star dust ---------------------------------------------------------
+    // The dust lives in screen space and wraps around the viewport, so it never
+    // runs out of stars at any zoom or pan. A slight parallax against the camera
+    // pan keeps it reading as a distant backdrop rather than a frozen overlay.
     const starGeometry = new BufferGeometry()
     const starPositions = new Float32Array(STAR_COUNT * 3)
+    const starBase = new Float32Array(STAR_COUNT * 2)
     const random = mulberry32(20261201)
-    const spanX = scene.bounds.maxX - scene.bounds.minX + 1600
-    const spanY = scene.bounds.maxY - scene.bounds.minY + 1600
     for (let index = 0; index < STAR_COUNT; index += 1) {
-      starPositions[index * 3] = scene.bounds.minX - 800 + random() * spanX
-      starPositions[index * 3 + 1] = scene.bounds.minY - 800 + random() * spanY
+      starBase[index * 2] = random()
+      starBase[index * 2 + 1] = random()
       starPositions[index * 3 + 2] = -30
     }
-    starGeometry.setAttribute(
-      'position',
-      new Float32BufferAttribute(starPositions, 3),
-    )
+    // BufferAttribute (not Float32BufferAttribute) keeps the array reference
+    // instead of copying it, so the per-frame position updates reach the GPU.
+    const starPositionAttribute = new BufferAttribute(starPositions, 3)
+    starGeometry.setAttribute('position', starPositionAttribute)
     const starMaterial = new PointsMaterial({
       color: STAR_COLOR,
       size: 1.2,
@@ -500,6 +507,28 @@ export function FlatGraphCanvas({
     graphScene.add(stars)
     disposables.push(starGeometry, starMaterial)
 
+    const wrap = (value: number, span: number) => ((value % span) + span) % span
+
+    const syncStars = () => {
+      const width = element.clientWidth || 1
+      const height = element.clientHeight || 1
+      const tileWidth = width + STAR_MARGIN * 2
+      const tileHeight = height + STAR_MARGIN * 2
+      const shiftX = view.cx * view.zoom * STAR_PARALLAX
+      const shiftY = view.cy * view.zoom * STAR_PARALLAX
+      for (let index = 0; index < STAR_COUNT; index += 1) {
+        const screenX = wrap(starBase[index * 2] * tileWidth - shiftX, tileWidth)
+        const screenY = wrap(
+          starBase[index * 2 + 1] * tileHeight + shiftY,
+          tileHeight,
+        )
+        starPositions[index * 3] = view.cx + (screenX - tileWidth / 2) / view.zoom
+        starPositions[index * 3 + 1] =
+          view.cy - (screenY - tileHeight / 2) / view.zoom
+      }
+      starPositionAttribute.needsUpdate = true
+    }
+
     // --- camera, labels, input --------------------------------------------
     const clamp = (value: number, min: number, max: number) =>
       Math.min(Math.max(value, min), max)
@@ -515,6 +544,7 @@ export function FlatGraphCanvas({
       camera.lookAt(view.cx, view.cy, 0)
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
+      syncStars()
     }
 
     const fit = () => {
