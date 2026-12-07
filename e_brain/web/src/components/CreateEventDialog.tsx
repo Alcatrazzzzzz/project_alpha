@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { uploadAttachment, validateAttachmentFiles } from '../api/attachments'
 import { appendPageMetadata, importLinkFiles } from '../api/links'
@@ -8,9 +8,12 @@ import type { TagSummary } from '../api/tags'
 import { formatFileSize, toDateTimeLocal } from '../lib/format'
 import { useDialogSize } from '../lib/dialogSize'
 import { useInteractionLock } from '../lib/interactionLock'
-import { LinkAwareTextarea } from './LinkAwareTextarea'
 import { LinkPreviewDialog } from './LinkPreviewDialog'
 import { SizeToggleButton } from './SizeToggleButton'
+
+const MarkdownEditor = lazy(() =>
+  import('./MarkdownEditor').then((module) => ({ default: module.MarkdownEditor })),
+)
 
 interface CreateEventDialogProps {
   parentId: string | null
@@ -226,14 +229,17 @@ export function CreateEventDialog({
 
             <div className="field">
               <span className="field__label">Description (optional)</span>
-              <LinkAwareTextarea
-                value={description}
-                onChange={setDescription}
-                rows={3}
-                placeholder="Any details worth remembering"
-                disabled={locked}
-                onParse={setParseUrl}
-              />
+              <Suspense fallback={<p className="md-editor__loading">Preparing editor…</p>}>
+                <MarkdownEditor
+                  value={description}
+                  onChange={setDescription}
+                  placeholder="Any details worth remembering"
+                  disabled={locked}
+                  minHeight={96}
+                  onParse={setParseUrl}
+                  ariaLabel="Description"
+                />
+              </Suspense>
             </div>
 
             <div className="field-row">

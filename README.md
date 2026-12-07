@@ -100,12 +100,13 @@ changes to Kafka, and there is no direct access to `memory.db`.
 - **Local AI.** Embeddings via fastembed-rs with the `multilingual-e5-small` model
   (384 `f32`), computed locally without cloud APIs.
 - **Hybrid search.** FTS5 plus cosine over embeddings for `/search`.
-- **User-authored description.** Each event may carry an optional free-form
-  `description` owned by e_brain; schedule sync never overwrites it, and hybrid search
+- **User-authored description.** Each event may carry an optional Markdown
+  `description` owned by e_brain; it is edited in a visual (WYSIWYG) editor with a
+  Markdown source toggle, schedule sync never overwrites it, and hybrid search
   indexes it.
-- **Link parsing.** `http(s)` links in the description are detected and clickable;
-  a preview endpoint statically parses page metadata and candidate files, and selected
-  files are imported into S3 as regular attachments.
+- **Link parsing.** Bare `http(s)` URLs and Markdown links in the description are
+  detected and clickable; a preview endpoint statically parses page metadata and
+  candidate files, and selected files are imported into S3 as regular attachments.
 - **Schedule sync.** Consumes schedule changes from Kafka, upserts by
   `source + source_ref`, and acknowledges them in `schedule.sync`.
 - **Attachments.** Images, PDF, DOCX, and audio attached to events; schedule
@@ -151,6 +152,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [022](e_brain/docs/decisions/022-hover-cascade-fill.md) | Hover cascade fill down descendant links |
 | [023](e_brain/docs/decisions/023-window-size-modes.md) | Three window size modes for the event card and dialogs |
 | [024](e_brain/docs/decisions/024-description-link-parser.md) | Link parser in the event description |
+| [025](e_brain/docs/decisions/025-markdown-description-editor.md) | Markdown description editor with a visual mode |
 
 ### Stack
 

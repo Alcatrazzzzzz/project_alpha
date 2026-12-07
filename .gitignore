@@ -104,4 +104,4 @@ desktop.ini
 # ============================================
 e_brain/target/
 e_brain/*.db
-e_brain/.fastembed_cache/
+.fastembed_cache/

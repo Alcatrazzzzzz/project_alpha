@@ -1,5 +1,5 @@
 import { Pencil, X } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { appendPageMetadata } from '../api/links'
 import {
   useImportLinkFiles,
@@ -10,9 +10,14 @@ import { useEventDetail, useTags } from '../api/queries'
 import { formatEventTime } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
 import { AttachmentGrid } from './AttachmentGrid'
-import { DescriptionView } from './DescriptionView'
-import { LinkAwareTextarea } from './LinkAwareTextarea'
 import { LinkPreviewDialog } from './LinkPreviewDialog'
+
+const MarkdownEditor = lazy(() =>
+  import('./MarkdownEditor').then((module) => ({ default: module.MarkdownEditor })),
+)
+const MarkdownView = lazy(() =>
+  import('./MarkdownView').then((module) => ({ default: module.MarkdownView })),
+)
 
 interface DetailsPanelProps {
   eventId: string
@@ -115,14 +120,16 @@ export function EventDetailsContent({
         <div className="details__description-editor">
           <div className="field">
             <span className="field__label">Description</span>
-            <LinkAwareTextarea
-              value={descriptionDraft}
-              onChange={setDescriptionDraft}
-              rows={4}
-              autoFocus
-              disabled={setDescription.isPending}
-              onParse={setParseUrl}
-            />
+            <Suspense fallback={<p className="md-editor__loading">Preparing editor…</p>}>
+              <MarkdownEditor
+                value={descriptionDraft}
+                onChange={setDescriptionDraft}
+                onParse={setParseUrl}
+                autoFocus
+                disabled={setDescription.isPending}
+                ariaLabel="Description"
+              />
+            </Suspense>
           </div>
           <div className="details__description-actions">
             <button
@@ -163,7 +170,13 @@ export function EventDetailsContent({
               <Pencil size={14} />
             </button>
           </div>
-          <DescriptionView text={event.description} onParse={setParseUrl} />
+          <Suspense
+            fallback={
+              <p className="details__content details__description">{event.description}</p>
+            }
+          >
+            <MarkdownView markdown={event.description} onParse={setParseUrl} />
+          </Suspense>
         </div>
       ) : (
         <button

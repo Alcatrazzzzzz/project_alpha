@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractLinks, splitTextByLinks } from './linkDetection'
+import { extractLinks, extractLinksFromMarkdown, isHttpUrl } from './linkDetection'
 
 describe('extractLinks', () => {
   it('finds links and trims trailing punctuation', () => {
@@ -37,18 +37,87 @@ describe('extractLinks', () => {
   })
 })
 
-describe('splitTextByLinks', () => {
-  it('keeps text around links', () => {
-    expect(splitTextByLinks('before https://example.com/a after')).toEqual([
-      { type: 'text', value: 'before ' },
-      { type: 'link', value: 'https://example.com/a', url: 'https://example.com/a' },
-      { type: 'text', value: ' after' },
+describe('extractLinksFromMarkdown', () => {
+  it('finds bare URLs and trims trailing punctuation', () => {
+    const links = extractLinksFromMarkdown(
+      'Read https://example.com/article, then https://example.com/other.',
+    )
+
+    expect(links.map((link) => link.url)).toEqual([
+      'https://example.com/article',
+      'https://example.com/other',
     ])
   })
 
-  it('returns one text segment when there are no links', () => {
-    expect(splitTextByLinks('plain text')).toEqual([
-      { type: 'text', value: 'plain text' },
+  it('finds the target of a Markdown link', () => {
+    const text = 'See [docs](https://example.com/a) for details.'
+    const links = extractLinksFromMarkdown(text)
+
+    expect(links.map((link) => link.url)).toEqual(['https://example.com/a'])
+    expect(text.slice(links[0].start, links[0].end)).toBe('https://example.com/a')
+  })
+
+  it('handles a Markdown link title and angle-bracket targets', () => {
+    expect(
+      extractLinksFromMarkdown(
+        '[a](https://example.com/a "title") and <https://example.com/b>',
+      ).map((link) => link.url),
+    ).toEqual(['https://example.com/a', 'https://example.com/b'])
+  })
+
+  it('ignores links inside inline code and fenced blocks', () => {
+    const text = [
+      'Use `https://example.com/inline` carefully.',
+      '```md',
+      '[docs](https://example.com/fenced)',
+      '```',
+      'Real: https://example.com/real',
+    ].join('\n')
+
+    expect(extractLinksFromMarkdown(text).map((link) => link.url)).toEqual([
+      'https://example.com/real',
     ])
+  })
+
+  it('ignores Markdown images', () => {
+    expect(
+      extractLinksFromMarkdown('![shot](https://example.com/image.png)').map(
+        (link) => link.url,
+      ),
+    ).toEqual([])
+  })
+
+  it('deduplicates a Markdown link and the same bare URL', () => {
+    expect(
+      extractLinksFromMarkdown(
+        '[https://example.com/a](https://example.com/a) https://example.com/a',
+      ).map((link) => link.url),
+    ).toEqual(['https://example.com/a'])
+  })
+
+  it('ignores non-http Markdown links', () => {
+    expect(
+      extractLinksFromMarkdown('[mail](mailto:user@example.com) [rel](./notes.md)').map(
+        (link) => link.url,
+      ),
+    ).toEqual([])
+  })
+
+  it('handles long inputs without scanning code as prose', () => {
+    const text = `\`\`\`\n${'`'.repeat(0)}${'x'.repeat(20000)}\n\`\`\`\nhttps://example.com/ok`
+
+    expect(extractLinksFromMarkdown(text).map((link) => link.url)).toEqual([
+      'https://example.com/ok',
+    ])
+  })
+})
+
+describe('isHttpUrl', () => {
+  it('accepts only http and https', () => {
+    expect(isHttpUrl('https://example.com')).toBe(true)
+    expect(isHttpUrl('http://example.com')).toBe(true)
+    expect(isHttpUrl('mailto:user@example.com')).toBe(false)
+    expect(isHttpUrl('javascript:alert(1)')).toBe(false)
+    expect(isHttpUrl('not a url')).toBe(false)
   })
 })
