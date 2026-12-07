@@ -55,13 +55,13 @@ project_alpha/
 │   ├── src/                     # Rust: features/, shared/, kafka/
 │   ├── migrations/              # SQLx-миграции
 │   ├── web/                     # React-фронтенд: граф, таймлайн, панели
-│   └── docs/                    # ADR
+│   └── docs/                    # ADR, реестр багов
 ├── life_scheduler/              # сервис-планировщик
 │   ├── src/LifeScheduler.Api/   # .NET API: Features/, Shared/
 │   ├── src/Web/                 # React-фронтенд
 │   ├── tests/                   # xUnit-тесты
 │   ├── scripts/                 # dev.ps1 / dev.sh
-│   └── docs/                    # ADR, архитектура, дизайн-референсы
+│   └── docs/                    # ADR, реестр багов, архитектура, дизайн-референсы
 ├── compose.yaml                 # Kafka (KRaft) + создание топиков schedule-events и schedule-sync
 ├── scripts/                     # dev.ps1: запуск обоих проектов
 └── docs/sessions/               # логи сессий разработки
@@ -386,11 +386,13 @@ npm run e2e
 - [`e_brain/README.md`](e_brain/README.md) — назначение основного сервиса и ссылки на ADR.
 - [`e_brain/CLAUDE.md`](e_brain/CLAUDE.md) — соглашения проекта.
 - [`e_brain/docs/decisions/`](e_brain/docs/decisions/) — ADR e_brain.
+- [`e_brain/docs/bugs/`](e_brain/docs/bugs/) — реестр исправленных багов.
 - [`life_scheduler/README.md`](life_scheduler/README.md) — запуск, модели, настройки,
   голосовые команды, troubleshooting.
 - [`life_scheduler/CLAUDE.md`](life_scheduler/CLAUDE.md) — соглашения проекта и
   критерии готовности.
 - [`life_scheduler/docs/decisions/`](life_scheduler/docs/decisions/) — ADR.
+- [`life_scheduler/docs/bugs/`](life_scheduler/docs/bugs/) — реестр исправленных багов.
 - [`life_scheduler/docs/architecture/`](life_scheduler/docs/architecture/) — вертикальные срезы,
   концепты Atomic Habits.
 - [`life_scheduler/docs/design-refs/DESIGN.md`](life_scheduler/docs/design-refs/DESIGN.md) —

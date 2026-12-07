@@ -22,7 +22,8 @@
   При старте новой сессии прочитай последний лог, если я попрошу «вспомнить контекст».
 - Auto memory (`~/.claude/projects/.../memory/`) — курируется мной через `/memory`;
   не полагайся на неё как на источник архитектурных правил.
-- Документация конкретного проекта (ADR, design-refs, заметки по API) живёт в `docs/` его папки.
+- Документация конкретного проекта (ADR, design-refs, заметки по API, реестр багов) живёт в `docs/` его папки.
+  Исправленные баги пишутся отдельными файлами в `docs/bugs/` проекта; скилл — `/bug-doc`.
 
 ## Хуки
 
@@ -80,7 +81,7 @@
 - Always sanitize session logs in docs/sessions: strip absolute paths, usernames, temp dirs and other private/machine-specific info.
 - After completing an ADR, also update the README accordingly.
 - Always clean up ports: stop any dev/API/test servers you started (including child processes) and verify with `netstat` that the ports are free before finishing.
-- When fixing a bug, record it in life_scheduler/docs/bugs.md.
+- When fixing a bug, record it in the project's `docs/bugs/` (one file per bug; `/bug-doc` does this).
 - When the user requests animation changes, follow the /animate skill.
 - Confirm the plan with me before making changes when the task's intent is ambiguous or a previous implementation may have been lost.
 - Before implementing non-trivial visual changes, discuss the approach with the user and ask clarifying questions first.

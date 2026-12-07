@@ -205,7 +205,7 @@ curl -s -X POST http://localhost:5148/api/assistant/command \
 [021 — отметка синхронизации с памятью](docs/decisions/021-schedule-memory-sync-ack.md),
 [022 — общий S3 и вложения в Kafka-снимке](docs/decisions/022-shared-s3-attachment-snapshots.md),
 [023 — три режима размера модальных окон](docs/decisions/023-three-step-modal-size.md).
-Реестр найденных и исправленных багов — в [`docs/bugs.md`](docs/bugs.md).
+Реестр найденных и исправленных багов — в [`docs/bugs/`](docs/bugs/README.md).
 
 ## Тесты
 

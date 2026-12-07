@@ -14,12 +14,15 @@ import {
   Fog,
   Group,
   Line,
+  Object3D,
   Points,
   PointsMaterial,
+  Raycaster,
   ShaderMaterial,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
+  Vector2,
   Vector3,
 } from 'three'
 import type { GraphResponse } from '../api/graph'
@@ -1088,6 +1091,88 @@ export function GraphCanvas({
     const scene = engine.scene()
     scene.fog = new Fog(FOG_COLOR, 900, 3000)
 
+    // Clicks are resolved here instead of trusting the library's hover object:
+    // its raycast is throttled (50 ms) and the pointerup handler reads the
+    // cached value, so a click landing right after the pointer reaches a node
+    // is misrouted to the background handler.
+    const clickRay = new Raycaster()
+    const clickPointer = new Vector2()
+    const pickAt = (event: MouseEvent): SimNode | 'link' | null => {
+      const rect = element.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) {
+        return null
+      }
+      clickPointer.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+      )
+      clickRay.setFromCamera(clickPointer, camera)
+      let onLink = false
+      for (const hit of clickRay.intersectObjects(scene.children, true)) {
+        let object: Object3D | null = hit.object
+        while (object) {
+          const data = object.userData as {
+            node?: SimNode
+            sourceId?: string
+          }
+          if (data.node) {
+            return data.node
+          }
+          if (data.sourceId !== undefined) {
+            onLink = true
+            break
+          }
+          object = object.parent
+        }
+      }
+
+      return onLink ? 'link' : null
+    }
+
+    // Links keep the old behavior: clicking one neither selects nor closes.
+    const routeClick = (event: MouseEvent) => {
+      const hit = pickAt(event)
+      if (hit === 'link') {
+        return
+      }
+      handlersRef.current.onSelect?.(
+        hit?.id ?? null,
+        hit ? anchorFor(hit.id) : null,
+      )
+    }
+
+    // Selection is handled from our own pointer events: the library's click
+    // pipeline depends on internal hover/drag state and can drop the first
+    // click after a page load.
+    const CLICK_DRAG_LIMIT = 4
+    let press: { id: number; x: number; y: number } | null = null
+    const handlePointerDown = (event: PointerEvent) => {
+      press =
+        event.button === 0
+          ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+          : null
+    }
+    const handlePointerUp = (event: PointerEvent) => {
+      const start = press
+      press = null
+      if (
+        !start ||
+        event.pointerId !== start.id ||
+        event.button !== 0 ||
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) >
+          CLICK_DRAG_LIMIT
+      ) {
+        return
+      }
+      routeClick(event)
+    }
+    const handlePointerCancel = () => {
+      press = null
+    }
+    element.addEventListener('pointerdown', handlePointerDown)
+    element.addEventListener('pointerup', handlePointerUp)
+    element.addEventListener('pointercancel', handlePointerCancel)
+
     // Glow heads: one soft additive point per link currently being filled.
     const glowMaterial = new PointsMaterial({
       map: haloTexture,
@@ -1175,12 +1260,8 @@ export function GraphCanvas({
         }
         startWave(nextId)
       })
-      .onNodeClick((node) => {
-        handlersRef.current.onSelect?.(node.id, anchorFor(node.id))
-      })
-      .onBackgroundClick(() => {
-        handlersRef.current.onSelect?.(null, null)
-      })
+      // No-op handler: the library uses its presence for the hover cursor.
+      .onNodeClick(() => {})
 
     engineRef.current = engine
 
@@ -1249,6 +1330,9 @@ export function GraphCanvas({
     return () => {
       cancelAnimationFrame(frame)
       element.removeEventListener('wheel', handleWheel)
+      element.removeEventListener('pointerdown', handlePointerDown)
+      element.removeEventListener('pointerup', handlePointerUp)
+      element.removeEventListener('pointercancel', handlePointerCancel)
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
       window.removeEventListener('blur', handleBlur)

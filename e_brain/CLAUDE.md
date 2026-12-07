@@ -61,6 +61,13 @@
 - Kafka может быть недоступна: consumer ретраит с exponential backoff (1s → 30s),
   `/health` отдаёт `kafka: "error"`, остальной сервис продолжает работать.
 
+## Документация
+
+- `docs/decisions/` — ADR-lite, один файл на решение, шаблон в `_template.md`.
+- `docs/bugs/` — реестр исправленных багов: один баг — один файл `NNN-<slug>.md`,
+  шаблон в `_template.md`, индекс в `README.md`. Новые записи — сверху; пиши через
+  `/bug-doc` или вручную.
+
 ## Definition of Done
 
 Перед «готово»:

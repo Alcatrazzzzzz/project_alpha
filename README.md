@@ -55,13 +55,13 @@ project_alpha/
 │   ├── src/                     # Rust: features/, shared/, kafka/
 │   ├── migrations/              # SQLx migrations
 │   ├── web/                     # React frontend: graph, timeline, panels
-│   └── docs/                    # ADRs
+│   └── docs/                    # ADRs, bug registry
 ├── life_scheduler/              # planner service
 │   ├── src/LifeScheduler.Api/   # .NET API: Features/, Shared/
 │   ├── src/Web/                 # React frontend
 │   ├── tests/                   # xUnit tests
 │   ├── scripts/                 # dev.ps1 / dev.sh
-│   └── docs/                    # ADRs, architecture, design references
+│   └── docs/                    # ADRs, bug registry, architecture, design references
 ├── compose.yaml                 # Kafka (KRaft) + creation of the schedule-events and schedule-sync topics
 ├── scripts/                     # dev.ps1: starts both projects
 └── docs/sessions/               # development session logs
@@ -385,11 +385,13 @@ and voice dependencies are replaced with fakes.
 - [`e_brain/README.md`](e_brain/README.md) — purpose of the core service and ADR links.
 - [`e_brain/CLAUDE.md`](e_brain/CLAUDE.md) — project conventions.
 - [`e_brain/docs/decisions/`](e_brain/docs/decisions/) — e_brain ADRs.
+- [`e_brain/docs/bugs/`](e_brain/docs/bugs/) — fixed-bug registry.
 - [`life_scheduler/README.md`](life_scheduler/README.md) — running, models, settings,
   voice commands, troubleshooting.
 - [`life_scheduler/CLAUDE.md`](life_scheduler/CLAUDE.md) — project conventions and
   definition of done.
 - [`life_scheduler/docs/decisions/`](life_scheduler/docs/decisions/) — ADRs.
+- [`life_scheduler/docs/bugs/`](life_scheduler/docs/bugs/) — fixed-bug registry.
 - [`life_scheduler/docs/architecture/`](life_scheduler/docs/architecture/) — vertical slices,
   Atomic Habits concepts.
 - [`life_scheduler/docs/design-refs/DESIGN.md`](life_scheduler/docs/design-refs/DESIGN.md) —

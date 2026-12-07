@@ -65,8 +65,9 @@ EF Core (SQLite, `dotnet-ef` — локальный tool, манифест в к
   Пиши новый ADR только по явной просьбе; не создавай файлы в этой папке самостоятельно.
 - `docs/api/` — заметки по API, которых нет в официальной доке или где важна версия.
   Создавай файл только по явной просьбе, после того как проблема проверена вручную.
-- `docs/bugs.md` — реестр багов. Новые записи — сверху, с номером и статусом
-  (`открыт` / `исправлен`).
+- `docs/bugs/` — реестр багов: один баг — один файл `NNN-<slug>.md`, шаблон в
+  `_template.md`, индекс в `README.md`. Новые записи — сверху, со статусом
+  (`открыт` / `исправлен`); пиши через `/bug-doc` или вручную.
 
 ## Критерии готовности
 
@@ -93,5 +94,5 @@ EF Core (SQLite, `dotnet-ef` — локальный tool, манифест в к
 - Add hover animation to large buttons: scale the button border slightly, not the text, and add a subtle semi-transparent border on hover.
 - Keep vertical slices independent: no slice references another; new features follow this slice structure.
 - When writing an ADR, read only the last three ADR files for context, not more.
-- Когда исправляешь баг — добавь запись в `docs/bugs.md` (симптом, причина, что изменено, затронутые файлы, тесты).
+- Когда исправляешь баг — добавь запись в `docs/bugs/` через `/bug-doc` (симптом, причина, что изменено, затронутые файлы, проверка).
 <!-- end claude-reflect -->

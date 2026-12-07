@@ -303,3 +303,4 @@ npm run dev   # http://localhost:5174
 - [ADR 023 — Три режима размера окон события и памяти](docs/decisions/023-window-size-modes.md)
 - [ADR 024 — Парсер ссылок в описании события](docs/decisions/024-description-link-parser.md)
 - [ADR 025 — Markdown-редактор описания с визуальным режимом](docs/decisions/025-markdown-description-editor.md)
+- [Реестр исправленных багов](docs/bugs/README.md)
