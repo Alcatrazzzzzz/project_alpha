@@ -245,6 +245,19 @@ all-or-nothing, циклы запрещены). Окружение событи�
 Панели и модальные окна работают в обеих темах, появляются с короткой анимацией и
 отключают её при `prefers-reduced-motion`.
 
+В карточке события есть меню связанных событий: сначала родительские узлы, затем
+прямые дочерние; записи оформлены как результаты поиска (тег, заголовок, дата).
+Ширина панели фиксирована (240 px) и не зависит от режима размера окна — при
+переключении размера двигается только позиция. Если слева не хватает места или
+экран уже 720 px, меню становится сворачиваемой «шторкой» внутри карточки, а в
+узкой боковой панели показывается там же. Клик по записи сразу переносит подсветку
+и hover-волну на целевой узел, затем закрывает текущую карточку, дожидается её
+exit-анимации и только после этого запускает полёт камеры; карточка цели
+открывается по прибытии. Escape или клик по фону во время закрытия отменяют
+полёт и снимают подсветку. В Groups и на узком экране пролёта нет — карточка
+открывается сразу. Решение —
+[ADR 028](docs/decisions/028-related-event-navigation.md).
+
 Второй режим — плоская карта памяти. Переключатель `Timeline | Groups` в верхнем
 тулбаре меняет только визуализацию: панели, фильтры, легенда, Isolate и карточка
 события остаются общими. В режиме карты события группируются одной осью —
@@ -289,8 +302,9 @@ npm run dev   # http://localhost:5174
 [ADR 018](docs/decisions/018-flat-grouped-graph-mode.md),
 [ADR 020](docs/decisions/020-overlay-camera-lock.md),
 [ADR 022](docs/decisions/022-hover-cascade-fill.md),
-[ADR 026](docs/decisions/026-search-ui-focus-flight.md) и
-[ADR 027](docs/decisions/027-search-prefix-lexical-first.md).
+[ADR 026](docs/decisions/026-search-ui-focus-flight.md),
+[ADR 027](docs/decisions/027-search-prefix-lexical-first.md) и
+[ADR 028](docs/decisions/028-related-event-navigation.md).
 
 
 ## Документация
@@ -322,4 +336,5 @@ npm run dev   # http://localhost:5174
 - [ADR 025 — Markdown-редактор описания с визуальным режимом](docs/decisions/025-markdown-description-editor.md)
 - [ADR 026 — Поиск событий в панели фильтров и полёт камеры](docs/decisions/026-search-ui-focus-flight.md)
 - [ADR 027 — Префиксный FTS и приоритет лексических совпадений](docs/decisions/027-search-prefix-lexical-first.md)
+- [ADR 028 — Навигация по связанным событиям из карточки](docs/decisions/028-related-event-navigation.md)
 - [Реестр исправленных багов](docs/bugs/README.md)

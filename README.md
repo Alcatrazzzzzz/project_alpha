@@ -122,7 +122,9 @@ changes to Kafka, and there is no direct access to `memory.db`.
   fill down its descendant links, generation by generation, with a soft glow at the
   front. The second mode is a flat map grouped by year or tag: organic regions with
   large curves, pan and zoom, shared filters, and an event card. The event card and
-  dialogs share a three-step window size, persisted in the browser.
+  dialogs share a three-step window size, persisted in the browser. The event card
+  also lists the event's parent and direct children: picking one lights the target
+  node, closes the current card, flies there, and opens its card.
 
 ### Key decisions (ADR)
 
@@ -155,6 +157,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [025](e_brain/docs/decisions/025-markdown-description-editor.md) | Markdown description editor with a visual mode |
 | [026](e_brain/docs/decisions/026-search-ui-focus-flight.md) | Event search in the filter panel and camera flight |
 | [027](e_brain/docs/decisions/027-search-prefix-lexical-first.md) | Prefix FTS and lexical-first ranking |
+| [028](e_brain/docs/decisions/028-related-event-navigation.md) | Related event navigation from the event card |
 
 ### Stack
 

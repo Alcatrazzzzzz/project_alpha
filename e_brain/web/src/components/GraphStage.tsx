@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useGraph, useSearch, useTags } from '../api/queries'
 import type { GroupingMode } from '../graph/flatLayout'
+import { buildRelations, type RelatedNodes } from '../graph/relations'
 import { classifySearchResults } from '../graph/searchResults'
 import { dimmedIds, filterGraph, isInRange, timeDomain } from '../graph/timeline'
 import type { FocusAnchor, GraphControls } from '../graph/types'
@@ -63,6 +64,8 @@ export function GraphStage() {
   const graphControls = useRef<GraphControls | null>(null)
   const flightToken = useRef(0)
   const pendingFlightRef = useRef<PendingFlight | null>(null)
+  /** Related event queued behind the current card's closing animation. */
+  const navigateTargetRef = useRef<string | null>(null)
   const narrow = useNarrowViewport()
   const selectedId = focus?.id ?? null
   const nodeById = useMemo(
@@ -75,16 +78,20 @@ export function GraphStage() {
       return
     }
     if (narrow) {
+      navigateTargetRef.current = null
       setFocus(null)
       setClosing(false)
       returnToAxis()
 
       return
     }
+    // A normal close (scrim, X, Escape) cancels a queued related flight.
+    navigateTargetRef.current = null
     setClosing(true)
   }
 
   const handleSelect = (id: string | null, anchor: FocusAnchor | null) => {
+    navigateTargetRef.current = null
     if (id === null) {
       closeSelection()
 
@@ -99,30 +106,17 @@ export function GraphStage() {
   }
 
   const openFocus = (id: string) => {
+    navigateTargetRef.current = null
     setClosing(false)
     setFocus({ id, anchor: null })
   }
 
   const handleSearchPick = (id: string) => {
-    const node = nodeById.get(id)
-    if (node) {
-      const tagKey = node.tag?.id ?? 'untagged'
-      if (hiddenTags.has(tagKey)) {
-        setHiddenTags((previous) => {
-          const next = new Set(previous)
-          next.delete(tagKey)
-
-          return next
-        })
-      }
-      if (!isInRange(node, from, to)) {
-        setSelection(null)
-      }
-    }
+    revealNode(id)
     setClosing(false)
     setFocus(null)
     setFiltersOpen(false)
-    if (!node || narrow || displayMode === 'flat') {
+    if (!nodeById.has(id) || narrow || displayMode === 'flat') {
       setPendingFlight(null)
       openFocus(id)
 
@@ -133,6 +127,42 @@ export function GraphStage() {
     setPendingFlight({ id, token })
   }
 
+  /**
+   * Related-event navigation: the current card closes first, and only when its
+   * exit animation reports back does the camera fly to the target.
+   */
+  const handleRelatedPick = (id: string) => {
+    revealNode(id)
+    // Move the hover light onto the clicked node right away: the camera stays
+    // put until the card closes, but the graph should not keep the old node lit.
+    graphControls.current?.highlightNode?.(id)
+    if (narrow || displayMode === 'flat') {
+      navigateTargetRef.current = null
+      setClosing(false)
+      setFocus({ id, anchor: null })
+
+      return
+    }
+    navigateTargetRef.current = id
+    setClosing(true)
+  }
+
+  /** Card exit finished: either fly to the queued node or return to the axis. */
+  const handleCardClosed = () => {
+    const target = navigateTargetRef.current
+    navigateTargetRef.current = null
+    setFocus(null)
+    setClosing(false)
+    if (!target) {
+      returnToAxis()
+
+      return
+    }
+    const token = flightToken.current + 1
+    flightToken.current = token
+    setPendingFlight({ id: target, token })
+  }
+
   useEffect(() => {
     if (!focus) {
       return
@@ -141,6 +171,8 @@ export function GraphStage() {
       if (event.key !== 'Escape') {
         return
       }
+      // Escape during the exit animation cancels the queued related flight.
+      navigateTargetRef.current = null
       if (narrow) {
         setFocus(null)
         setClosing(false)
@@ -189,7 +221,34 @@ export function GraphStage() {
       }),
     [search.data, nodeById, from, to, hiddenTags],
   )
+  const related = useMemo<RelatedNodes>(
+    () =>
+      data && focus
+        ? buildRelations(data.edges, nodeById, focus.id)
+        : { parents: [], children: [] },
+    [data, nodeById, focus],
+  )
   const hiddenCount = searchResults.filter((result) => result.hidden).length
+
+  /** Makes a node visible before flying to it, like a search result pick. */
+  const revealNode = (id: string) => {
+    const node = nodeById.get(id)
+    if (!node) {
+      return
+    }
+    const tagKey = node.tag?.id ?? 'untagged'
+    if (hiddenTags.has(tagKey)) {
+      setHiddenTags((previous) => {
+        const next = new Set(previous)
+        next.delete(tagKey)
+
+        return next
+      })
+    }
+    if (!isInRange(node, from, to)) {
+      setSelection(null)
+    }
+  }
 
   const returnToAxis = () => {
     if (displayMode === 'timeline') {
@@ -527,7 +586,9 @@ export function GraphStage() {
         {focus && narrow && (
           <DetailsPanel
             eventId={focus.id}
+            related={related}
             onClose={() => {
+              navigateTargetRef.current = null
               setFocus(null)
               setClosing(false)
               returnToAxis()
@@ -536,6 +597,7 @@ export function GraphStage() {
               setCreateParent(id)
               setCreateOpen(true)
             }}
+            onNavigate={handleRelatedPick}
           />
         )}
 
@@ -544,18 +606,16 @@ export function GraphStage() {
             key={focus.id}
             eventId={focus.id}
             node={nodeById.get(focus.id)}
+            related={related}
             anchor={focus.anchor}
             closing={closing}
             onClose={closeSelection}
-            onClosed={() => {
-              setFocus(null)
-              setClosing(false)
-              returnToAxis()
-            }}
+            onClosed={handleCardClosed}
             onNewChild={(id) => {
               setCreateParent(id)
               setCreateOpen(true)
             }}
+            onNavigate={handleRelatedPick}
           />
         )}
 

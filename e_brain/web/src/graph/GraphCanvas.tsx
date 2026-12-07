@@ -1130,6 +1130,27 @@ export function GraphCanvas({
     window.addEventListener('mousemove', handleMouseMove)
     element.addEventListener('wheel', handleWheel, { passive: false })
 
+    // A related-pick lights the target up before the card has finished closing;
+    // the flight started afterwards keeps that highlight instead of restarting it.
+    const highlightNode = (id: string): boolean => {
+      if (!visuals.get(id)) {
+        return false
+      }
+      const already = forcedHoverId === id
+      focusLocked = true
+      forcedHoverId = id
+      hoveredId = id
+      if (!already) {
+        if (dimmedRef.current.has(id)) {
+          startFade()
+        } else {
+          startWave(id)
+        }
+      }
+
+      return true
+    }
+
     if (controlsRef) {
       controlsRef.current = {
         fit: () => {
@@ -1145,22 +1166,16 @@ export function GraphCanvas({
             MAX_OFFSET,
           )
         },
+        highlightNode,
         focusNode: (id, options) => {
           // Lock manual camera input from the very first attempt, so retries
           // before the node is rendered cannot move the view.
-          focusLocked = true
+          if (!highlightNode(id)) {
+            return false
+          }
           const visual = visuals.get(id)
           if (!visual) {
             return false
-          }
-          // Start the hover glow immediately so the node lights up while the
-          // camera is still travelling.
-          forcedHoverId = id
-          hoveredId = id
-          if (dimmedRef.current.has(id)) {
-            startFade()
-          } else {
-            startWave(id)
           }
           const node = visual.node
           flyTo(

@@ -3,10 +3,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { GraphNode } from '../api/graph'
 import { useEventDetail } from '../api/queries'
 import { useDialogSize, type DialogSize } from '../lib/dialogSize'
+import type { RelatedNodes } from '../graph/relations'
 import type { FocusAnchor } from '../graph/types'
 import { formatEventDay } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
 import { EventDetailsContent } from './DetailsPanel'
+import { RelatedNodesMenu } from './RelatedNodesMenu'
 import { SizeToggleButton } from './SizeToggleButton'
 
 /** Mirrors the reference timeline: a long, decelerating slide. */
@@ -23,16 +25,25 @@ const RETRACT_MS = 420
 const PANEL_RADIUS = 10
 /** Gap between title and date at label scale; it grows with the flight. */
 const LABEL_GAP = 1.4
+/** Fixed width of the relation list; it does not change with the dialog size. */
+const MENU_WIDTH = 240
+/** Gap between the relation list and the card's left edge. */
+const MENU_GAP = 12
+/** Viewport margin the list must keep when it floats beside the card. */
+const MENU_MARGIN = 16
 
 interface EventFocusCardProps {
   eventId: string
   node?: GraphNode
   /** Screen box of the clicked node label; `null` when the card opens without one. */
   anchor: FocusAnchor | null
+  related: RelatedNodes
   closing: boolean
   onClose: () => void
   onClosed: () => void
   onNewChild: (id: string) => void
+  /** Closes this card and navigates to a related event. */
+  onNavigate: (id: string) => void
 }
 
 interface CardRect {
@@ -51,10 +62,12 @@ export function EventFocusCard({
   eventId,
   node,
   anchor,
+  related,
   closing,
   onClose,
   onClosed,
   onNewChild,
+  onNavigate,
 }: EventFocusCardProps) {
   useInteractionLock()
   const { size, cycle } = useDialogSize()
@@ -67,6 +80,13 @@ export function EventFocusCard({
   const day = occurredAt ? formatEventDay(occurredAt) : ''
   const untilDay = occurredUntil ? formatEventDay(occurredUntil) : ''
   const dateLine = untilDay && untilDay !== day ? `${day} — ${untilDay}` : day
+
+  // The relation list floats beside the card while the viewport has room left;
+  // otherwise it becomes a drawer inside the card so the size cycle never
+  // squeezes it. Its own width never follows the dialog size.
+  const cardRect = finalCardRect(size)
+  const sideFits = cardRect.left >= MENU_WIDTH + MENU_GAP + MENU_MARGIN
+  const hasRelations = related.parents.length + related.children.length > 0
 
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const [entered, setEntered] = useState(false)
@@ -239,8 +259,9 @@ export function EventFocusCard({
   }, [startAnchor, reduced])
 
   // Re-frame the card after a size switch once the entrance has settled; the
-  // CSS transition on `.is-revealed` animates the move between rects.
-  useEffect(() => {
+  // CSS transition on `.is-revealed` animates the move between rects. Laid out
+  // before paint so the side relation list moves in the same frame.
+  useLayoutEffect(() => {
     const card = cardRef.current
     if (!card || !revealed) {
       return
@@ -374,6 +395,18 @@ export function EventFocusCard({
         </div>
       )}
 
+      {sideFits && hasRelations && (
+        <RelatedNodesMenu
+          variant="side"
+          related={related}
+          onPick={onNavigate}
+          left={cardRect.left - MENU_WIDTH - MENU_GAP}
+          top={cardRect.top}
+          visible={revealed}
+          closing={closing}
+        />
+      )}
+
       <section
         ref={cardRef}
         className={`event-focus__card${shown ? ' is-shown' : ''}${
@@ -393,6 +426,15 @@ export function EventFocusCard({
             <p className="event-focus__date">{dateLine}</p>
           </div>
         </div>
+
+        {!sideFits && hasRelations && (
+          <RelatedNodesMenu
+            variant="inline"
+            related={related}
+            onPick={onNavigate}
+            closing={closing}
+          />
+        )}
 
         <button
           type="button"

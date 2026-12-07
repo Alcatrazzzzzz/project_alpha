@@ -15,6 +15,12 @@ export interface FocusNodeOptions {
 export interface GraphControls {
   fit: () => void
   zoom: (factor: number) => void
+  /**
+   * Lights a node up (hover scale, label, link wave) without moving the camera.
+   * Also locks hover, so pointer movement cannot take it back before the flight.
+   * Returns false while the node is not rendered.
+   */
+  highlightNode?: (id: string) => boolean
   /** Flies the 3D camera to a node; returns false while the node is not rendered. */
   focusNode?: (id: string, options?: FocusNodeOptions) => boolean
   /** Flies the 3D camera back to the timeline axis, keeping the current depth. */

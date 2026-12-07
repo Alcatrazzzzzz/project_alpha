@@ -7,10 +7,12 @@ import {
   useSetEventTag,
 } from '../api/mutations'
 import { useEventDetail, useTags } from '../api/queries'
+import type { RelatedNodes } from '../graph/relations'
 import { formatEventTime } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
 import { AttachmentGrid } from './AttachmentGrid'
 import { LinkPreviewDialog } from './LinkPreviewDialog'
+import { RelatedNodesMenu } from './RelatedNodesMenu'
 
 const MarkdownEditor = lazy(() =>
   import('./MarkdownEditor').then((module) => ({ default: module.MarkdownEditor })),
@@ -21,12 +23,20 @@ const MarkdownView = lazy(() =>
 
 interface DetailsPanelProps {
   eventId: string
+  related: RelatedNodes
   onClose: () => void
   onNewChild: (id: string) => void
+  onNavigate: (id: string) => void
 }
 
 /** Slide-over card for the selected event, kept as the narrow-screen fallback. */
-export function DetailsPanel({ eventId, onClose, onNewChild }: DetailsPanelProps) {
+export function DetailsPanel({
+  eventId,
+  related,
+  onClose,
+  onNewChild,
+  onNavigate,
+}: DetailsPanelProps) {
   useInteractionLock()
 
   return (
@@ -37,6 +47,7 @@ export function DetailsPanel({ eventId, onClose, onNewChild }: DetailsPanelProps
           <X size={14} />
         </button>
       </div>
+      <RelatedNodesMenu variant="inline" related={related} onPick={onNavigate} />
       <EventDetailsContent key={eventId} eventId={eventId} onNewChild={onNewChild} heading />
     </aside>
   )
