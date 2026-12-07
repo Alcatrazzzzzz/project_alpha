@@ -68,9 +68,9 @@ cd src/Web && npm install && npm run dev
 
 ## Kafka
 
-API публикует изменения Schedule в топик `schedule.events` через Confluent.Kafka:
+API публикует изменения Schedule в топик `schedule-events` через Confluent.Kafka:
 `created`, `updated`, `completed`, `uncompleted`, `deleted`. Фоновый consumer читает
-подтверждения e_brain из `schedule.sync` и проставляет записи отметку
+подтверждения e_brain из `schedule-sync` и проставляет записи отметку
 `memorySyncedAt`, по которой в календаре и карточках привычек показывается иконка
 «Сохранено в памяти». Топики создаются корневым `compose.yaml` (`docker compose up -d`).
 
@@ -84,8 +84,8 @@ API публикует изменения Schedule в топик `schedule.event
 |---|---|---|
 | `Kafka:Enabled` | `true` | `false` — не публиковать и не читать подтверждения (тесты, работа без Kafka) |
 | `Kafka:BootstrapServers` | `localhost:9092` | адрес брокера |
-| `Kafka:Topic` | `schedule.events` | топик событий |
-| `Kafka:SyncTopic` | `schedule.sync` | топик подтверждений e_brain |
+| `Kafka:Topic` | `schedule-events` | топик событий |
+| `Kafka:SyncTopic` | `schedule-sync` | топик подтверждений e_brain |
 | `Kafka:SyncConsumerGroup` | `life_scheduler.schedule-sync` | группа consumer'а подтверждений |
 
 ## Вложения
@@ -97,7 +97,7 @@ API публикует изменения Schedule в топик `schedule.event
 подставляет `minioadmin` и сам запускает `docker compose up -d`, если порт `9000`
 ещё не слушается. Тесты принудительно используют локальный диск и S3 не требуют.
 
-Готовые вложения попадают в снимок `schedule.events`, и e_brain зеркалит их в своей БД.
+Готовые вложения попадают в снимок `schedule-events`, и e_brain зеркалит их в своей БД.
 Файлы, загруженные в e_brain, лежат в том же бакете с префиксом `memory/...` и
 планировщику не видны. Решение — [ADR 022](docs/decisions/022-shared-s3-attachment-snapshots.md).
 | `Kafka:PublishTimeoutMs` | `3000` | таймаут одной публикации |

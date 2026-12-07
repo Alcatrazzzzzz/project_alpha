@@ -36,8 +36,8 @@ Production: соберите UI (`cd web && npm run build`) и запустит�
 
 ## Kafka
 
-e_brain читает изменения Schedule из топика `schedule.events`, а после успешного
-сохранения подтверждает его в топике `schedule.sync`. Kafka поднимается
+e_brain читает изменения Schedule из топика `schedule-events`, а после успешного
+сохранения подтверждает его в топике `schedule-sync`. Kafka поднимается
 корневым `compose.yaml`, там же создаются оба топика:
 
 ```bash
@@ -49,19 +49,19 @@ docker compose up -d
 | Переменная | По умолчанию |
 |---|---|
 | `KAFKA_BROKERS` | `localhost:9092` |
-| `KAFKA_TOPIC` | `schedule.events` |
-| `KAFKA_SYNC_TOPIC` | `schedule.sync` |
+| `KAFKA_TOPIC` | `schedule-events` |
+| `KAFKA_SYNC_TOPIC` | `schedule-sync` |
 | `KAFKA_GROUP_ID` | `e_brain` |
 
 Consumer делает upsert по `source + source_ref`, поэтому повторная доставка не
 создаёт дубль. Удаление не применяется к историческим записям (`status = Archived`
 или заполненный `completedAt`). После сохранения событие подтверждается в
-`schedule.sync` (`eventId`, `sourceRef`, `storedAt`), и планировщик помечает запись
+`schedule-sync` (`eventId`, `sourceRef`, `storedAt`), и планировщик помечает запись
 синхронизированной. Сбой подтверждения не коммитит offset: событие переигрывается
 идемпотентно. При недоступной Kafka consumer ретраит с backoff
 1→30 с, `/health` отдаёт `"kafka": "error"`, а HTTP-сервис продолжает работать.
 Решение — [ADR 004](docs/decisions/004-kafka-schedule-events.md). Публикация
-подтверждений в `schedule.sync` — [ADR 006](docs/decisions/006-schedule-sync-acknowledgements.md).
+подтверждений в `schedule-sync` — [ADR 006](docs/decisions/006-schedule-sync-acknowledgements.md).
 
 Сборка `rdkafka` требует CMake (librdkafka собирается локально).
 
@@ -166,7 +166,7 @@ all-or-nothing, циклы запрещены). Окружение событи�
 ## Теги
 
 У каждого события есть не больше одной категории — тега. Пресеты `Task`, `Event` и
-`Habit` засеяны миграцией и назначаются событиям из `schedule.events` по
+`Habit` засеяны миграцией и назначаются событиям из `schedule-events` по
 `payload.schedule.kind` только при первой вставке: ручной выбор тега переживает
 следующий sync. Кастомные теги создаются через `POST /tags` (имя уникально без учёта
 регистра, цвет — `#rrggbb`), список с числом событий отдаёт `GET /tags`, сменить или

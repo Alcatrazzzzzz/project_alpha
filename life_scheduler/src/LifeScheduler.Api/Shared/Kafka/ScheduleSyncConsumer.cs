@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 namespace LifeScheduler.Api.Shared.Kafka;
 
 /// <summary>
-/// Читает подтверждения e_brain из топика <c>schedule.sync</c> и переносит
+/// Читает подтверждения e_brain из топика <c>schedule-sync</c> и переносит
 /// отметку синхронизации в записи планировщика.
 /// </summary>
 public sealed class ScheduleSyncConsumer(

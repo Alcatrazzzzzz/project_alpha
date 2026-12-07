@@ -13,7 +13,7 @@
 - SQLx + SQLite (memory.db, отдельная от .NET)
 - fastembed-rs для embeddings (multilingual-e5-small, локально, без облака)
 - S3-совместимое хранилище для вложений (RustFS в dev из корневого compose.yaml)
-- rdkafka для чтения `schedule.events`
+- rdkafka для чтения `schedule-events`
 - Errors: thiserror (домен), anyhow (граница)
 - tracing для логов
 
@@ -46,9 +46,9 @@
 
 ## Интеграция с .NET
 
-- .NET публикует изменения Schedule в Kafka-топик `schedule.events`, e_brain читает их
+- .NET публикует изменения Schedule в Kafka-топик `schedule-events`, e_brain читает их
   consumer'ом из `src/kafka/`. Прямого HTTP-вызова .NET → e_brain нет.
-- После успешного сохранения e_brain подтверждает событие в `schedule.sync`
+- После успешного сохранения e_brain подтверждает событие в `schedule-sync`
   (`eventId`, `sourceRef`, `storedAt`); .NET помечает запись синхронизированной.
 - Upsert идёт по `source + source_ref`; повторная доставка не создаёт дубль.
 - Удаление применяется только к неисторическим записям: `status = Archived` или

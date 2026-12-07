@@ -14,7 +14,7 @@ consumer'а и одной партиции.
 
 ## Решение
 
-Читаем топик `schedule.events` из `src/kafka/` через `rdkafka`; .NET-сторона публикует
+Читаем топик `schedule-events` из `src/kafka/` через `rdkafka`; .NET-сторона публикует
 конверт с полным снимком записи (см. ADR 020 проекта `life_scheduler`).
 
 - **Контракт.** JSON в camelCase: `eventId`, `eventType` (`created`, `updated`,

@@ -5,9 +5,9 @@ use std::env;
 /// Default broker list used when `KAFKA_BROKERS` is not set.
 const DEFAULT_BROKERS: &str = "localhost:9092";
 /// Default topic used when `KAFKA_TOPIC` is not set.
-const DEFAULT_TOPIC: &str = "schedule.events";
+const DEFAULT_TOPIC: &str = "schedule-events";
 /// Default acknowledgement topic used when `KAFKA_SYNC_TOPIC` is not set.
-const DEFAULT_SYNC_TOPIC: &str = "schedule.sync";
+const DEFAULT_SYNC_TOPIC: &str = "schedule-sync";
 /// Default consumer group used when `KAFKA_GROUP_ID` is not set.
 const DEFAULT_GROUP_ID: &str = "e_brain";
 

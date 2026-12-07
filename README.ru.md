@@ -33,11 +33,11 @@ embeddings и отдаёт hybrid-поиск с визуализацией гр�
   память, ищет по ней и визуализирует её.
 - **life_scheduler — продюсер.** Он держит расписание в собственной базе SQLite и
   развязан с памятью через Kafka: каждое изменение записи публикуется в
-  `schedule.events`, а e_brain делает upsert по `source + source_ref`.
+  `schedule-events`, а e_brain делает upsert по `source + source_ref`.
 - **Общей базы нет.** life_scheduler никогда не открывает `memory.db`, а удаление
   записи не применяется к историческим событиям памяти.
 - **Подтверждение.** После сохранения события e_brain подтверждает его в
-  `schedule.sync`, и запись в планировщике получает отметку синхронизации.
+  `schedule-sync`, и запись в планировщике получает отметку синхронизации.
 - **Общее хранилище вложений.** Файлы обоих сервисов живут в одном
   S3-совместимом бакете. Планировщик публикует метаданные готовых вложений в том же
   снимке расписания, а e_brain зеркалит их только для чтения.
@@ -62,7 +62,7 @@ project_alpha/
 │   ├── tests/                   # xUnit-тесты
 │   ├── scripts/                 # dev.ps1 / dev.sh
 │   └── docs/                    # ADR, архитектура, дизайн-референсы
-├── compose.yaml                 # Kafka (KRaft) + создание топиков schedule.events и schedule.sync
+├── compose.yaml                 # Kafka (KRaft) + создание топиков schedule-events и schedule-sync
 ├── scripts/                     # dev.ps1: запуск обоих проектов
 └── docs/sessions/               # логи сессий разработки
 ```
@@ -108,7 +108,7 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
   и кликабельны; эндпоинт предпросмотра статически разбирает метаданные страницы
   и файлы-кандидаты, а выбранные файлы импортируются в S3 как обычные вложения.
 - **Синхронизация расписания.** Принимает изменения Schedule из Kafka, делает upsert
-  по `source + source_ref` и подтверждает их в `schedule.sync`.
+  по `source + source_ref` и подтверждает их в `schedule-sync`.
 - **Вложения.** Изображения, PDF, DOCX и аудио, приложенные к событиям; вложения
   расписания зеркалятся из Kafka только для чтения, файлы e_brain остаются локальными.
   В карточке события — сетка миниатюр, предпросмотр и аудиоплеер.
@@ -162,7 +162,7 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 | HTTP | Rust 1.88+, Axum 0.8, Tokio |
 | Данные | SQLite + SQLx 0.9: runtime-запросы, встроенные миграции |
 | Локальный AI | fastembed-rs, `multilingual-e5-small` (384 `f32`) |
-| Kafka | rdkafka, топики `schedule.events` и `schedule.sync` |
+| Kafka | rdkafka, топики `schedule-events` и `schedule-sync` |
 | Объектное хранилище | S3-совместимый бакет, общий с планировщиком |
 | Ошибки и логи | thiserror, tracing |
 | Фронтенд | React 19, TypeScript, Vite, TanStack Query (`web/`) |
@@ -196,9 +196,9 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 | `GET` | `/events/{id}/graph?depth` | узлы и рёбра вокруг события для графа |
 | `GET` | `/graph?from&to&limit` | весь граф памяти: узлы, рёбра, диапазон времени |
 
-Изменения Schedule приходят consumer'ом из `schedule.events`: upsert по
+Изменения Schedule приходят consumer'ом из `schedule-events`: upsert по
 `source + source_ref`, удаление не применяется к историческим записям. После
-сохранения событие подтверждается в `schedule.sync`, и запись в планировщике
+сохранения событие подтверждается в `schedule-sync`, и запись в планировщике
 получает отметку синхронизации. События связываются отношением child-parent (DAG,
 без циклов): ребро задаётся полем `parentId` при создании или эндпоинтом
 `/events/{id}/children`, а `GET /events/{id}/graph` отдаёт окружение узла для
@@ -223,8 +223,8 @@ DATABASE_URL=sqlite:memory.db \
 EMBEDDING_MODEL=multilingual-e5-small \
 BIND_ADDR=127.0.0.1:8081 \
 KAFKA_BROKERS=localhost:9092 \
-KAFKA_TOPIC=schedule.events \
-KAFKA_SYNC_TOPIC=schedule.sync \
+KAFKA_TOPIC=schedule-events \
+KAFKA_SYNC_TOPIC=schedule-sync \
 KAFKA_GROUP_ID=e_brain \
 cargo run
 ```

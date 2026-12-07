@@ -37,7 +37,7 @@ pub(crate) enum ScheduleStatus {
     Archived,
 }
 
-/// A message published to `schedule.events` by the .NET scheduler.
+/// A message published to `schedule-events` by the .NET scheduler.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ScheduleEventMessage {

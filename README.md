@@ -33,11 +33,11 @@ Each service is self-contained — its own sources, tests, documentation, and sc
   searches, and visualizes memory.
 - **life_scheduler is a producer.** It keeps schedules in its own SQLite database and
   is decoupled from memory through Kafka: every change to a schedule is published to
-  `schedule.events`, and e_brain upserts it by `source + source_ref`.
+  `schedule-events`, and e_brain upserts it by `source + source_ref`.
 - **No shared database.** life_scheduler never opens `memory.db`, and deleting a
   schedule is not applied to historical memory events.
 - **Acknowledgement.** After persisting an event, e_brain confirms it in
-  `schedule.sync`, and the planner entry receives a synchronization mark.
+  `schedule-sync`, and the planner entry receives a synchronization mark.
 - **Shared attachment storage.** Files of both services live in one S3-compatible
   bucket. The planner publishes ready attachment metadata in the same schedule
   snapshot, and e_brain mirrors it read-only.
@@ -62,7 +62,7 @@ project_alpha/
 │   ├── tests/                   # xUnit tests
 │   ├── scripts/                 # dev.ps1 / dev.sh
 │   └── docs/                    # ADRs, architecture, design references
-├── compose.yaml                 # Kafka (KRaft) + creation of the schedule.events and schedule.sync topics
+├── compose.yaml                 # Kafka (KRaft) + creation of the schedule-events and schedule-sync topics
 ├── scripts/                     # dev.ps1: starts both projects
 └── docs/sessions/               # development session logs
 ```
@@ -108,7 +108,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
   detected and clickable; a preview endpoint statically parses page metadata and
   candidate files, and selected files are imported into S3 as regular attachments.
 - **Schedule sync.** Consumes schedule changes from Kafka, upserts by
-  `source + source_ref`, and acknowledges them in `schedule.sync`.
+  `source + source_ref`, and acknowledges them in `schedule-sync`.
 - **Attachments.** Images, PDF, DOCX, and audio attached to events; schedule
   attachments are mirrored read-only from Kafka, e_brain files stay local. The
   event card has a thumbnail grid, a preview dialog, and an audio player.
@@ -161,7 +161,7 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | HTTP | Rust 1.88+, Axum 0.8, Tokio |
 | Data | SQLite + SQLx 0.9: runtime queries, embedded migrations |
 | Local AI | fastembed-rs, `multilingual-e5-small` (384 `f32`) |
-| Kafka | rdkafka, topics `schedule.events` and `schedule.sync` |
+| Kafka | rdkafka, topics `schedule-events` and `schedule-sync` |
 | Object storage | S3-compatible bucket shared with the planner |
 | Errors and logs | thiserror, tracing |
 | Frontend | React 19, TypeScript, Vite, TanStack Query (`web/`) |
@@ -195,9 +195,9 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | `GET` | `/events/{id}/graph?depth` | nodes and edges around an event for the graph |
 | `GET` | `/graph?from&to&limit` | the whole memory graph: nodes, edges, time range |
 
-Schedule changes arrive through the `schedule.events` consumer: upsert by
+Schedule changes arrive through the `schedule-events` consumer: upsert by
 `source + source_ref`, and deletions are not applied to historical entries. After
-saving, the event is acknowledged in `schedule.sync`, and the planner entry receives
+saving, the event is acknowledged in `schedule-sync`, and the planner entry receives
 a synchronization mark. Events are linked with a child-parent relationship (a DAG,
 no cycles): an edge is set by the `parentId` field on creation or by the
 `/events/{id}/children` endpoint, and `GET /events/{id}/graph` returns a node's
@@ -222,8 +222,8 @@ DATABASE_URL=sqlite:memory.db \
 EMBEDDING_MODEL=multilingual-e5-small \
 BIND_ADDR=127.0.0.1:8081 \
 KAFKA_BROKERS=localhost:9092 \
-KAFKA_TOPIC=schedule.events \
-KAFKA_SYNC_TOPIC=schedule.sync \
+KAFKA_TOPIC=schedule-events \
+KAFKA_SYNC_TOPIC=schedule-sync \
 KAFKA_GROUP_ID=e_brain \
 cargo run
 ```

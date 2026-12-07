@@ -27,8 +27,8 @@ if (-not (Test-Path -LiteralPath $cargoToml)) {
 if (-not $env:DATABASE_URL) { $env:DATABASE_URL = 'sqlite:memory.db' }
 if (-not $env:EMBEDDING_MODEL) { $env:EMBEDDING_MODEL = 'multilingual-e5-small' }
 if (-not $env:KAFKA_BROKERS) { $env:KAFKA_BROKERS = 'localhost:9092' }
-if (-not $env:KAFKA_TOPIC) { $env:KAFKA_TOPIC = 'schedule.events' }
-if (-not $env:KAFKA_SYNC_TOPIC) { $env:KAFKA_SYNC_TOPIC = 'schedule.sync' }
+if (-not $env:KAFKA_TOPIC) { $env:KAFKA_TOPIC = 'schedule-events' }
+if (-not $env:KAFKA_SYNC_TOPIC) { $env:KAFKA_SYNC_TOPIC = 'schedule-sync' }
 if (-not $env:KAFKA_GROUP_ID) { $env:KAFKA_GROUP_ID = 'e_brain' }
 if (-not $env:S3_ENDPOINT) { $env:S3_ENDPOINT = 'http://localhost:9000' }
 if (-not $env:S3_REGION) { $env:S3_REGION = 'us-east-1' }

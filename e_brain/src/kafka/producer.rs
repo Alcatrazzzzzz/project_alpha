@@ -22,7 +22,7 @@ pub(crate) const ACK_SOURCE: &str = "e_brain.schedule";
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ScheduleAck {
-    /// Identifier of the original `schedule.events` message.
+    /// Identifier of the original `schedule-events` message.
     pub(crate) event_id: Uuid,
     /// Kind of the original change.
     pub(crate) event_type: ScheduleEventType,
