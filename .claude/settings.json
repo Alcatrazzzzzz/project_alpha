@@ -2,9 +2,6 @@
   "env": {
     "ENABLE_LSP_TOOL": "1"
   },
-  "enabledPlugins": {
-    "csharp-lsp@claude-plugins-official": true
-  },
   "permissions": {
     "allow": [
       "Bash(playwright-cli open:*)",
@@ -41,5 +38,9 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "csharp-lsp@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": true
   }
 }
