@@ -161,6 +161,8 @@ changes to Kafka, and there is no direct access to `memory.db`.
 | [026](e_brain/docs/decisions/026-search-ui-focus-flight.md) | Event search in the filter panel and camera flight |
 | [027](e_brain/docs/decisions/027-search-prefix-lexical-first.md) | Prefix FTS and lexical-first ranking |
 | [028](e_brain/docs/decisions/028-related-event-navigation.md) | Related event navigation from the event card |
+| [029](e_brain/docs/decisions/029-browser-clip-extension-source.md) | Browser extension as a conscious capture source |
+| [030](e_brain/docs/decisions/030-browser-clip-storage-contract.md) | Browser clip storage contract |
 
 ### Stack
 

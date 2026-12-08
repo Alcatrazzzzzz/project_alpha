@@ -348,7 +348,9 @@ npm run dev   # http://localhost:5174
 
 Chromium-расширение для осознанного сохранения страниц лежит в `extension/`.
 Сборка, установка и использование — [`extension/README.md`](extension/README.md).
-Решение — [дизайн браузерных клипов](docs/superpowers/specs/2026-12-08-browser-clip-extension-design.md).
+Решение — [ADR 029](docs/decisions/029-browser-clip-extension-source.md) и
+[ADR 030](docs/decisions/030-browser-clip-storage-contract.md); дизайн —
+[design doc](docs/superpowers/specs/2026-12-08-browser-clip-extension-design.md).
 
 ## Документация
 
@@ -380,4 +382,6 @@ Chromium-расширение для осознанного сохранения
 - [ADR 026 — Поиск событий в панели фильтров и полёт камеры](docs/decisions/026-search-ui-focus-flight.md)
 - [ADR 027 — Префиксный FTS и приоритет лексических совпадений](docs/decisions/027-search-prefix-lexical-first.md)
 - [ADR 028 — Навигация по связанным событиям из карточки](docs/decisions/028-related-event-navigation.md)
+- [ADR 029 — Браузерное расширение как осознанный источник памяти](docs/decisions/029-browser-clip-extension-source.md)
+- [ADR 030 — Контракт сохранения браузерных клипов](docs/decisions/030-browser-clip-storage-contract.md)
 - [Реестр исправленных багов](docs/bugs/README.md)

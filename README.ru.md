@@ -163,6 +163,8 @@ e_brain меняется через `-EBrainBindAddr`. UI e_brain поднима
 | [026](e_brain/docs/decisions/026-search-ui-focus-flight.md) | Поиск событий в панели фильтров и полёт камеры |
 | [027](e_brain/docs/decisions/027-search-prefix-lexical-first.md) | Префиксный FTS и приоритет лексических совпадений |
 | [028](e_brain/docs/decisions/028-related-event-navigation.md) | Навигация по связанным событиям из карточки |
+| [029](e_brain/docs/decisions/029-browser-clip-extension-source.md) | Браузерное расширение как осознанный источник памяти |
+| [030](e_brain/docs/decisions/030-browser-clip-storage-contract.md) | Контракт сохранения браузерных клипов |
 
 ### Стек
 
