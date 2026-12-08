@@ -1,6 +1,7 @@
 //! Cross-cutting code shared by feature slices.
 
 pub(crate) mod attachments;
+pub(crate) mod clip_url;
 pub(crate) mod embedding;
 pub(crate) mod error;
 pub(crate) mod indexing;
