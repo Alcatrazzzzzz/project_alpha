@@ -1,6 +1,7 @@
 //! Vertical feature slices.
 
 pub(crate) mod attachments;
+pub(crate) mod capture_clip;
 pub(crate) mod capture_event;
 pub(crate) mod event_detail;
 pub(crate) mod event_graph;

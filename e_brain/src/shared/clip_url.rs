@@ -14,7 +14,6 @@ use crate::shared::error::AppError;
 ///
 /// Returns [`AppError::BadRequest`] when the input is blank, uses a scheme other
 /// than `http`/`https`, or cannot be parsed as a URL.
-#[allow(dead_code)] // wired up by the browser-clip capture handler
 pub(crate) fn normalize_url(raw: &str) -> Result<String, AppError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
