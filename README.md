@@ -107,13 +107,16 @@ changes to Kafka, and there is no direct access to `memory.db`.
 - **Link parsing.** Bare `http(s)` URLs and Markdown links in the description are
   detected and clickable; a preview endpoint statically parses page metadata and
   candidate files, and selected files are imported into S3 as regular attachments.
+- **Browser clips.** A Chromium extension saves pages consciously: `/clips` upserts by
+  the normalized canonical URL without duplicating an event, keeps the originally
+  captured text verbatim, and `/similar` suggests a parent event by semantic closeness.
 - **Schedule sync.** Consumes schedule changes from Kafka, upserts by
   `source + source_ref`, and acknowledges them in `schedule-sync`.
 - **Attachments.** Images, PDF, DOCX, and audio attached to events; schedule
   attachments are mirrored read-only from Kafka, e_brain files stay local. The
   event card has a thumbnail grid, a preview dialog, and an audio player.
 - **Tags.** At most one tag per event — a category with a color for the graph and the
-  legend; presets `Task`, `Event`, `Habit` plus custom tags.
+  legend; presets `Task`, `Event`, `Habit`, and `Link` plus custom tags.
 - **Graph.** child-parent links (a DAG without cycles), a whole-graph endpoint, and a
   per-event surroundings endpoint.
 - **Web UI.** A dark cosmic graph tunnel along the time axis with connectivity-based
@@ -184,6 +187,9 @@ changes to Kafka, and there is no direct access to `memory.db`.
 |---|---|---|
 | `GET` | `/health` | service and DB status, storage, `kafka: connected \| error` |
 | `GET` | `/search?q&limit` | hybrid search: FTS5 + cosine over embeddings |
+| `POST` | `/similar` | semantic parent suggestions for a piece of text |
+| `POST` | `/clips` | upsert a consciously clipped page, dedup by normalized URL |
+| `GET` | `/clips?url&canonical_url` | stored clip for form prefill (404 if none) |
 | `GET` | `/tags` | tags with event counts |
 | `POST` | `/tags` | create a custom tag with a color |
 | `POST` | `/events` | save an event manually and compute its embedding |
