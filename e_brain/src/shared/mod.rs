@@ -6,5 +6,7 @@ pub(crate) mod error;
 pub(crate) mod indexing;
 pub(crate) mod link_fetch;
 pub(crate) mod models;
+pub(crate) mod similarity;
 pub(crate) mod state;
 pub(crate) mod storage;
+pub(crate) mod text;
