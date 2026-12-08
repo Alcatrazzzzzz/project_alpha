@@ -93,6 +93,10 @@ The central service of the repository: memory lives here, other services feed it
 the UI reads it. It is a separate process, not part of the .NET API: .NET publishes
 changes to Kafka, and there is no direct access to `memory.db`.
 
+_Proof of concept: timeline graph, hybrid search, and tag clusters._
+
+![e_brain demo](docs/media/e-brain-demo.gif)
+
 ### Features
 
 - **Memory events.** `MemoryEvent` — raw life events — is the single source of truth;
@@ -263,6 +267,10 @@ A task, habit, and calendar planner (.NET 10 Minimal API + React 19) with a loca
 assistant. It runs independently of e_brain; synchronization with memory goes over Kafka
 and is described in [How the services connect](#how-the-services-connect). Running and
 configuration — in [`life_scheduler/README.md`](life_scheduler/README.md).
+
+_Proof of concept: weekly calendar, quick entry, habit streaks and heatmap._
+
+![life_scheduler demo](docs/media/life-scheduler-demo.gif)
 
 ### Features
 
