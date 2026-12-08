@@ -1,6 +1,7 @@
 import type {
   ClipRequest,
   ClipView,
+  ImportItemResult,
   PreviewResponse,
   SimilarHit,
   TagSummary,
@@ -20,13 +21,6 @@ interface SimilarResponse {
 interface SaveClipResponse {
   id: string;
   updated: boolean;
-}
-
-interface ImportItemResult {
-  url: string;
-  status: "imported" | "failed";
-  attachment?: unknown;
-  error?: string | null;
 }
 
 interface ImportResponse {

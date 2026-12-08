@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { createApi, normalizeBaseUrl } from "../api";
-import { buildClipRequest, mergePageMetadata, prefillNote } from "../mapping";
+import { buildClipRequest, mergePageMetadata, seedForm } from "../mapping";
 import type {
   PageData,
   PendingCapture,
@@ -9,6 +9,7 @@ import type {
   SimilarHit,
   TagSummary,
 } from "../types";
+import { formatImportReport } from "./importReport";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:8081";
 
@@ -27,15 +28,6 @@ interface SearchResult {
 }
 
 type Status = "loading" | "missing" | "offline" | "ready";
-
-function defaultTagId(tags: TagSummary[]): string | null {
-  const byName = tags.find((tag) => tag.name.toLowerCase() === "link");
-  if (byName) {
-    return byName.id;
-  }
-  const byId = tags.find((tag) => tag.id === "link");
-  return byId ? byId.id : null;
-}
 
 async function loadPending(): Promise<PendingCapture | null> {
   const stored = await chrome.storage.session.get("pendingCapture");
@@ -124,10 +116,7 @@ export function App() {
       if (cancelled) return;
 
       setForm({
-        title: clip?.title ?? merged.title,
-        note: clip?.description ?? prefillNote(merged, pending.dom.selection),
-        tagId: clip?.tag_id ?? defaultTagId(tagList),
-        parentId: clip?.parent_id ?? null,
+        ...seedForm(clip, merged, pending.dom.selection, tagList),
         parentLabel: "",
       });
 
@@ -180,8 +169,9 @@ export function App() {
     setSaving(true);
     setError(null);
     setResult(null);
-    try {
-      const response = await api.saveClip(
+
+    const response = await api
+      .saveClip(
         buildClipRequest(
           {
             title: form.title,
@@ -191,26 +181,37 @@ export function App() {
           },
           page,
         ),
-      );
+      )
+      .catch((caught): null => {
+        setError(caught instanceof Error ? caught.message : "save failed");
+        return null;
+      });
 
-      let message = response.updated
-        ? "Updated existing clip"
-        : "Saved to e_brain";
-      if (selectedFiles.length > 0) {
-        const imported = await api.importFiles(response.id, selectedFiles);
-        const ok = imported.results.filter(
-          (item) => item.status === "imported",
-        ).length;
-        const failed = imported.results.length - ok;
-        message += ` — files: ${ok} imported${failed ? `, ${failed} failed` : ""}`;
-      }
-      setResult(message);
-      setSelectedFiles([]);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "save failed");
-    } finally {
+    if (!response) {
       setSaving(false);
+      return;
     }
+
+    const saved = response.updated
+      ? "Updated existing clip"
+      : "Saved to e_brain";
+    // The clip is saved; report it before file import so an import error
+    // cannot disguise a successful save as a failure.
+    setResult(saved);
+    setSelectedFiles([]);
+
+    if (selectedFiles.length > 0) {
+      try {
+        const imported = await api.importFiles(response.id, selectedFiles);
+        setResult(`${saved} — ${formatImportReport(imported.results)}`);
+      } catch (caught) {
+        const detail =
+          caught instanceof Error ? caught.message : "import failed";
+        setResult(`${saved} — file import failed: ${detail}`);
+      }
+    }
+
+    setSaving(false);
   }
 
   if (status === "loading") {

@@ -86,6 +86,13 @@ export interface TagSummary {
   event_count: number;
 }
 
+export interface ImportItemResult {
+  url: string;
+  status: "imported" | "failed";
+  attachment?: unknown;
+  error?: string | null;
+}
+
 export interface PendingCapture {
   tabId: number;
   dom: DomPageData;

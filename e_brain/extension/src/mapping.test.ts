@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { buildClipRequest, mergePageMetadata, prefillNote } from "./mapping";
-import type { ClipFormState, DomPageData, PreviewResponse } from "./types";
+import { buildClipRequest, mergePageMetadata, prefillNote, seedForm } from "./mapping";
+import type {
+  ClipFormState,
+  ClipView,
+  DomPageData,
+  PreviewResponse,
+  TagSummary,
+} from "./types";
 
 const dom: DomPageData = {
   url: "https://a.com/page",
@@ -71,5 +77,55 @@ describe("mapping", () => {
     });
     expect(req.tag_id).toBe("link");
     expect(req.parent_id).toBeUndefined();
+  });
+});
+
+describe("seedForm", () => {
+  const tags: TagSummary[] = [
+    { id: "link", name: "Link", color: "#8a8f98", preset: true, event_count: 0 },
+    { id: "event", name: "Event", color: "#5b8cc7", preset: true, event_count: 0 },
+  ];
+
+  const clipWithNulls: ClipView = {
+    id: "c1",
+    title: "Stored title",
+    raw_content: "r",
+    description: null,
+    payload: {},
+    tag_id: null,
+    parent_id: null,
+  };
+
+  const clipWithValues: ClipView = {
+    ...clipWithNulls,
+    description: "stored note",
+    tag_id: "event",
+    parent_id: "p1",
+  };
+
+  it("seeds a new clip from the page and defaults", () => {
+    const seeded = seedForm(null, page, "  selected  ", tags);
+
+    expect(seeded.title).toBe(page.title);
+    expect(seeded.note).toBe("selected");
+    expect(seeded.tagId).toBe("link");
+    expect(seeded.parentId).toBeNull();
+  });
+
+  it("keeps an existing clip's empty note and untagged state", () => {
+    const seeded = seedForm(clipWithNulls, page, "selected", tags);
+
+    expect(seeded.title).toBe("Stored title");
+    expect(seeded.note).toBe("");
+    expect(seeded.tagId).toBeNull();
+    expect(seeded.parentId).toBeNull();
+  });
+
+  it("keeps an existing clip's stored values", () => {
+    const seeded = seedForm(clipWithValues, page, "selected", tags);
+
+    expect(seeded.note).toBe("stored note");
+    expect(seeded.tagId).toBe("event");
+    expect(seeded.parentId).toBe("p1");
   });
 });

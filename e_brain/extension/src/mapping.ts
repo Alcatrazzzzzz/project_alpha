@@ -1,9 +1,11 @@
 import type {
   ClipFormState,
   ClipRequest,
+  ClipView,
   DomPageData,
   PageData,
   PreviewResponse,
+  TagSummary,
 } from "./types";
 
 export function mergePageMetadata(
@@ -57,5 +59,38 @@ export function buildClipRequest(
     },
     tag_id: form.tagId ?? undefined,
     parent_id: form.parentId ?? undefined,
+  };
+}
+
+function defaultTagId(tags: TagSummary[]): string | null {
+  const byName = tags.find((tag) => tag.name.toLowerCase() === "link");
+  if (byName) {
+    return byName.id;
+  }
+  const byId = tags.find((tag) => tag.id === "link");
+  return byId ? byId.id : null;
+}
+
+export function seedForm(
+  clip: ClipView | null,
+  page: PageData,
+  selection: string,
+  tags: TagSummary[],
+): ClipFormState {
+  if (clip) {
+    // An existing clip's empty note or absent tag is intentional; never re-seed it.
+    return {
+      title: clip.title,
+      note: clip.description ?? "",
+      tagId: clip.tag_id,
+      parentId: clip.parent_id,
+    };
+  }
+
+  return {
+    title: page.title,
+    note: prefillNote(page, selection),
+    tagId: defaultTagId(tags),
+    parentId: null,
   };
 }
