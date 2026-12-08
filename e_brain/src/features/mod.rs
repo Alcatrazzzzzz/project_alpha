@@ -11,4 +11,5 @@ pub(crate) mod link_preview;
 pub(crate) mod search_memory;
 pub(crate) mod set_event_description;
 pub(crate) mod set_event_tag;
+pub(crate) mod similar_events;
 pub(crate) mod tags;
