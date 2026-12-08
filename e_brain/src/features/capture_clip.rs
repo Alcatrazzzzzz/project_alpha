@@ -74,7 +74,6 @@ pub(crate) struct ClipOutcome {
 /// Returns [`AppError::BadRequest`] for a blank title, an invalid URL, or an
 /// invalid tag or parent, and [`AppError::Database`] when the clip cannot be
 /// stored.
-#[allow(dead_code)] // the `/clips` route is registered by the routing task
 pub(crate) async fn capture_clip(
     State(state): State<AppState>,
     Json(request): Json<ClipRequest>,

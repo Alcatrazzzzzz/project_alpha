@@ -17,8 +17,9 @@ use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
 use crate::features::{
-    attachments, capture_event, event_detail, event_graph, graph, health, link_events,
-    link_preview, search_memory, set_event_description, set_event_tag, similar_events, tags,
+    attachments, capture_clip, capture_event, event_detail, event_graph, get_clip, graph, health,
+    link_events, link_preview, search_memory, set_event_description, set_event_tag, similar_events,
+    tags,
 };
 use crate::kafka::consumer::run_consumer;
 use crate::kafka::producer::build_producer;
@@ -38,6 +39,10 @@ fn build_router(state: AppState, web_dist: Option<&Path>) -> Router {
         .route("/search", get(search_memory::search_memory))
         .route("/similar", post(similar_events::similar_events))
         .route("/tags", get(tags::list_tags).post(tags::create_tag))
+        .route(
+            "/clips",
+            get(get_clip::get_clip).post(capture_clip::capture_clip),
+        )
         .route("/graph", get(graph::graph))
         .route("/events", post(capture_event::capture_event))
         .route("/events/{id}", get(event_detail::event_detail))
