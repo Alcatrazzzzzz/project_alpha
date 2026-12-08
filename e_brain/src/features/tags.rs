@@ -197,7 +197,7 @@ mod tests {
 
         let tags = load_tags(&pool).await.expect("tags load");
 
-        assert_eq!(tags.len(), 3);
+        assert_eq!(tags.len(), 4);
         let task = tags
             .iter()
             .find(|tag| tag.id == "task")
@@ -218,7 +218,7 @@ mod tests {
         assert_eq!(tag.name, "Milestone");
         assert_eq!(tag.color, "#c9a227");
         assert!(!tag.preset);
-        assert_eq!(load_tags(&pool).await.expect("tags load").len(), 4);
+        assert_eq!(load_tags(&pool).await.expect("tags load").len(), 5);
     }
 
     #[tokio::test]

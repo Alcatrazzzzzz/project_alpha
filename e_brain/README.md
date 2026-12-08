@@ -161,6 +161,42 @@ legacy `.doc` и прочие форматы доступны только дл�
 `LINK_FETCH_MAX_CONCURRENCY` (по умолчанию 4). Решение —
 [ADR 024](docs/decisions/024-description-link-parser.md).
 
+## Браузерные клипы
+
+Осознанно сохранённые страницы приходят из браузера: расширение для Chromium
+предзаполняет форму разбором страницы и подсказками родителей, а финальное содержимое
+подтверждает человек. Историю посещений сервис не собирает.
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/clips` | сохранить или обновить клип, дедуп по нормализованному URL |
+| `GET` | `/clips?url&canonical_url` | сохранённый клип для предзаполнения формы; 404, если нет |
+| `POST` | `/similar` | подсказать родителей по смысловой близости |
+
+`POST /clips` принимает обязательные `url`, `title`, `raw_content` и необязательные
+`canonical_url`, `description`, `payload`, `tag_id`, `parent_id`. Сервис сам ставит
+`source = "browser.clip"` и `occurred_at` моментом захвата, а ключом дедупа служит
+нормализованный canonical URL: хост приводится к нижнему регистру, фрагмент, `utm_*`,
+`fbclid` и `gclid` отбрасываются, остальные параметры сортируются. Поэтому один
+материал, открытый через AMP или редирект-обёртку, сводится к одной записи. Повторный
+клип обновляет `title`, `description`, `tag_id`, `payload`, родителя и FTS-строку, но
+исходный `raw_content` остаётся вербатим; ответ — `201 { id, updated: false }` для
+новой записи и `200 { id, updated: true }` для существующей. У клипа ровно один
+родитель: без `parent_id` он становится корнем, а ребро на несуществующее событие, на
+себя или на своего потомка отклоняется с `400` и откатывает транзакцию. Дедуп держит и
+уникальный частичный индекс в БД:
+`(source, source_ref) WHERE source = 'browser.clip' AND source_ref IS NOT NULL`.
+`GET /clips` отдаёт сохранённые `id`, `title`, `raw_content`, `description`, `payload`,
+`tag_id` и `parent_id` — либо `404`, если клипа ещё нет.
+
+`POST /similar` принимает `{ text, limit?, exclude_id? }`: текст до 4000 символов
+кодируется как пассаж, косинус считается по эмбеддингам текущей модели, `limit` лежит
+в `1..=20` (по умолчанию 5), `exclude_id` убирает из выдачи редактируемый клип. Ответ —
+`{ items: [{ id, title, occurred_at, source, snippet, score }] }`. Если модель
+недоступна, эндпоинт отвечает `200` с пустым `items`, и ручной выбор родителя остаётся
+доступен. Дизайн —
+[спека](docs/superpowers/specs/2026-12-08-browser-clip-extension-design.md).
+
 ## Граф событий
 
 События связываются отношением child-parent (DAG) в таблице `memory_event_edges`.
@@ -182,10 +218,11 @@ all-or-nothing, циклы запрещены). Окружение событи�
 У каждого события есть не больше одной категории — тега. Пресеты `Task`, `Event` и
 `Habit` засеяны миграцией и назначаются событиям из `schedule-events` по
 `payload.schedule.kind` только при первой вставке: ручной выбор тега переживает
-следующий sync. Кастомные теги создаются через `POST /tags` (имя уникально без учёта
-регистра, цвет — `#rrggbb`), список с числом событий отдаёт `GET /tags`, сменить или
-снять тег — `PATCH /events/{id}/tag`. Цвет тега используется для узлов графа и
-легенды. Решение — [ADR 009](docs/decisions/009-memory-event-tags.md).
+следующий sync. Пресет `Link` засеян миграцией для браузерных клипов. Кастомные теги
+создаются через `POST /tags` (имя уникально без учёта регистра, цвет — `#rrggbb`),
+список с числом событий отдаёт `GET /tags`, сменить или снять тег —
+`PATCH /events/{id}/tag`. Цвет тега используется для узлов графа и легенды. Решение —
+[ADR 009](docs/decisions/009-memory-event-tags.md).
 
 ## Визуализация
 
@@ -307,6 +344,14 @@ npm run dev   # http://localhost:5174
 [ADR 028](docs/decisions/028-related-event-navigation.md).
 
 
+## Браузерное расширение
+
+Chromium-расширение для осознанного сохранения страниц лежит в `extension/`.
+Сборка, установка и использование — [`extension/README.md`](extension/README.md).
+Решение — [ADR 029](docs/decisions/029-browser-clip-extension-source.md) и
+[ADR 030](docs/decisions/030-browser-clip-storage-contract.md); дизайн —
+[design doc](docs/superpowers/specs/2026-12-08-browser-clip-extension-design.md).
+
 ## Документация
 
 - [ADR 001 — Отдельный Rust-сервис памяти](docs/decisions/001-separate-rust-memory-service.md)
@@ -337,4 +382,6 @@ npm run dev   # http://localhost:5174
 - [ADR 026 — Поиск событий в панели фильтров и полёт камеры](docs/decisions/026-search-ui-focus-flight.md)
 - [ADR 027 — Префиксный FTS и приоритет лексических совпадений](docs/decisions/027-search-prefix-lexical-first.md)
 - [ADR 028 — Навигация по связанным событиям из карточки](docs/decisions/028-related-event-navigation.md)
+- [ADR 029 — Браузерное расширение как осознанный источник памяти](docs/decisions/029-browser-clip-extension-source.md)
+- [ADR 030 — Контракт сохранения браузерных клипов](docs/decisions/030-browser-clip-storage-contract.md)
 - [Реестр исправленных багов](docs/bugs/README.md)

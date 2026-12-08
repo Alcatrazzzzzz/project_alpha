@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "e_brain clip",
+  "version": "0.1.0",
+  "description": "Save pages to the local e_brain memory",
+  "permissions": ["activeTab", "scripting", "storage", "contextMenus"],
+  "host_permissions": ["http://127.0.0.1:8081/*", "http://localhost:8081/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "Save to e_brain" },
+  "commands": {
+    "open-capture": {
+      "suggested_key": { "default": "Ctrl+Shift+Y" },
+      "description": "Open the e_brain capture window"
+    }
+  },
+  "options_page": "options.html"
+}

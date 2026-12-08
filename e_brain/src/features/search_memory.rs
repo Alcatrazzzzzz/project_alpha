@@ -11,7 +11,9 @@ use uuid::Uuid;
 
 use crate::shared::embedding::Embedder;
 use crate::shared::error::AppError;
+use crate::shared::similarity::top_similar_ids;
 use crate::shared::state::AppState;
+use crate::shared::text::snippet;
 
 /// Default number of returned hits.
 const DEFAULT_LIMIT: usize = 10;
@@ -21,8 +23,6 @@ const MAX_LIMIT: usize = 50;
 const CANDIDATES_PER_SOURCE: usize = 50;
 /// Reciprocal rank fusion constant that dampens the contribution of deep ranks.
 const RRF_K: f64 = 60.0;
-/// Maximum snippet length in characters.
-const SNIPPET_CHARS: usize = 200;
 
 /// Query string parameters of `GET /search`.
 #[derive(Debug, Deserialize)]
@@ -129,24 +129,17 @@ async fn semantic_candidates(
     query: &str,
 ) -> Result<Vec<Uuid>, AppError> {
     let query_vector = embedder.embed_query(query.to_owned()).await?;
-    let rows: Vec<(Uuid, Vec<u8>)> =
-        sqlx::query_as("SELECT memory_event_id, vector FROM memory_embeddings WHERE model = ?")
-            .bind(embedder.model_id())
-            .fetch_all(pool)
-            .await?;
-
-    let mut scored: Vec<(Uuid, f32)> = rows
-        .into_iter()
-        .filter_map(|(event_id, blob)| {
-            let vector = decode_vector(&blob)?;
-            Some((event_id, cosine(&query_vector, &vector)))
-        })
-        .collect();
-    scored.sort_unstable_by(|left, right| right.1.total_cmp(&left.1));
+    let scored = top_similar_ids(
+        pool,
+        embedder.model_id(),
+        &query_vector,
+        None,
+        CANDIDATES_PER_SOURCE,
+    )
+    .await?;
 
     Ok(scored
         .into_iter()
-        .take(CANDIDATES_PER_SOURCE)
         .map(|(event_id, _score)| event_id)
         .collect())
 }
@@ -241,54 +234,6 @@ async fn load_hits(pool: &SqlitePool, ranked: &[(Uuid, f64)]) -> Result<Vec<Sear
     Ok(hits)
 }
 
-/// Decodes a little-endian `f32` BLOB.
-fn decode_vector(blob: &[u8]) -> Option<Vec<f32>> {
-    let (chunks, remainder) = blob.as_chunks::<4>();
-    if !remainder.is_empty() {
-        return None;
-    }
-
-    let mut vector = Vec::with_capacity(chunks.len());
-    for chunk in chunks {
-        vector.push(f32::from_le_bytes(*chunk));
-    }
-
-    Some(vector)
-}
-
-/// Cosine similarity; returns zero for mismatched or empty vectors.
-fn cosine(left: &[f32], right: &[f32]) -> f32 {
-    if left.len() != right.len() || left.is_empty() {
-        return 0.0;
-    }
-
-    let mut dot = 0.0;
-    let mut left_norm = 0.0;
-    let mut right_norm = 0.0;
-    for (left_item, right_item) in left.iter().zip(right) {
-        dot += left_item * right_item;
-        left_norm += left_item * left_item;
-        right_norm += right_item * right_item;
-    }
-
-    if left_norm == 0.0 || right_norm == 0.0 {
-        return 0.0;
-    }
-
-    dot / (left_norm.sqrt() * right_norm.sqrt())
-}
-
-/// Truncates text to a readable snippet without splitting a character.
-fn snippet(text: &str) -> String {
-    if text.chars().count() <= SNIPPET_CHARS {
-        return text.to_owned();
-    }
-
-    let mut snippet: String = text.chars().take(SNIPPET_CHARS).collect();
-    snippet.push('…');
-    snippet
-}
-
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
@@ -355,23 +300,6 @@ mod tests {
             "\"when\"* AND \"did\"* AND \"I\" AND \"move\"*"
         );
         assert_eq!(fts_query("   "), "");
-    }
-
-    #[test]
-    fn cosine_of_identical_vectors_is_one() {
-        assert!((cosine(&[1.0, 0.0], &[1.0, 0.0]) - 1.0).abs() < f32::EPSILON);
-        assert_eq!(cosine(&[1.0], &[1.0, 0.0]), 0.0);
-        assert_eq!(cosine(&[0.0, 0.0], &[1.0, 0.0]), 0.0);
-    }
-
-    #[test]
-    fn snippet_keeps_short_text_and_truncates_long_text() {
-        assert_eq!(snippet("short"), "short");
-
-        let long = "x".repeat(SNIPPET_CHARS + 1);
-        let result = snippet(&long);
-        assert_eq!(result.chars().count(), SNIPPET_CHARS + 1);
-        assert!(result.ends_with('…'));
     }
 
     #[tokio::test]
