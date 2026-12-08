@@ -180,6 +180,9 @@ changes to Kafka, and there is no direct access to `memory.db`.
   and validation live in a single file.
 - Shared code lives in `src/shared/`; no `handlers/`, `services/`, `repositories/`.
 - `MemoryEvent` is the single source of truth; embeddings and FTS are derived data.
+- The browser clip extension lives in `e_brain/extension/`; see
+  [its README](e_brain/extension/README.md) and the
+  [design](e_brain/docs/superpowers/specs/2026-12-08-browser-clip-extension-design.md).
 
 ### API
 

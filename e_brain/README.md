@@ -344,6 +344,12 @@ npm run dev   # http://localhost:5174
 [ADR 028](docs/decisions/028-related-event-navigation.md).
 
 
+## Браузерное расширение
+
+Chromium-расширение для осознанного сохранения страниц лежит в `extension/`.
+Сборка, установка и использование — [`extension/README.md`](extension/README.md).
+Решение — [дизайн браузерных клипов](docs/superpowers/specs/2026-12-08-browser-clip-extension-design.md).
+
 ## Документация
 
 - [ADR 001 — Отдельный Rust-сервис памяти](docs/decisions/001-separate-rust-memory-service.md)
