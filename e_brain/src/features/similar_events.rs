@@ -1,9 +1,5 @@
 //! `POST /similar` — semantic parent suggestions for a piece of text.
 
-// The router registers this slice separately; until then the endpoints are
-// exercised by tests only, so the non-test build sees these items as unused.
-#![allow(dead_code)]
-
 use axum::Json;
 use axum::extract::State;
 use chrono::{DateTime, Utc};

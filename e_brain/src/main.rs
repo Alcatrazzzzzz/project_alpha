@@ -18,7 +18,7 @@ use tracing_subscriber::EnvFilter;
 use crate::config::Config;
 use crate::features::{
     attachments, capture_event, event_detail, event_graph, graph, health, link_events,
-    link_preview, search_memory, set_event_description, set_event_tag, tags,
+    link_preview, search_memory, set_event_description, set_event_tag, similar_events, tags,
 };
 use crate::kafka::consumer::run_consumer;
 use crate::kafka::producer::build_producer;
@@ -36,6 +36,7 @@ fn build_router(state: AppState, web_dist: Option<&Path>) -> Router {
     let router = Router::new()
         .route("/health", get(health::health))
         .route("/search", get(search_memory::search_memory))
+        .route("/similar", post(similar_events::similar_events))
         .route("/tags", get(tags::list_tags).post(tags::create_tag))
         .route("/graph", get(graph::graph))
         .route("/events", post(capture_event::capture_event))
