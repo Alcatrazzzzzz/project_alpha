@@ -40,6 +40,10 @@
     ]
   },
   "enabledPlugins": {
+    "design-taste-frontend@skills-dir": true,
+    "napkin@skills-dir": true,
+    "ponytail@skills-dir": true,
+    "unslop@skills-dir": true,
     "csharp-lsp@claude-plugins-official": true,
     "superpowers@claude-plugins-official": true,
     "frontend-design@claude-plugins-official": true
