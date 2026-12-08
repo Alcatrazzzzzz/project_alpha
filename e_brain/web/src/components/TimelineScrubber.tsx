@@ -176,7 +176,7 @@ export function TimelineScrubber({
           onClick={() => onIsolateChange(!isolate)}
           title="Fade events outside the range; when on, hide them and relayout the graph"
         >
-          Isolate
+          Isolate range
         </button>
       </div>
       <div
