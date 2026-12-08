@@ -170,11 +170,11 @@ legacy `.doc` и прочие форматы доступны только дл�
 | Метод | Путь | Назначение |
 |---|---|---|
 | `POST` | `/clips` | сохранить или обновить клип, дедуп по нормализованному URL |
-| `GET` | `/clips?url&canonical_url` | сохранённый клип для предзаполнения формы |
+| `GET` | `/clips?url&canonical_url` | сохранённый клип для предзаполнения формы; 404, если нет |
 | `POST` | `/similar` | подсказать родителей по смысловой близости |
 
-`POST /clips` принимает `url`, `canonical_url`, `title`, `raw_content` и необязательные
-`description`, `payload`, `tag_id`, `parent_id`. Сервис сам ставит
+`POST /clips` принимает обязательные `url`, `title`, `raw_content` и необязательные
+`canonical_url`, `description`, `payload`, `tag_id`, `parent_id`. Сервис сам ставит
 `source = "browser.clip"` и `occurred_at` моментом захвата, а ключом дедупа служит
 нормализованный canonical URL: хост приводится к нижнему регистру, фрагмент, `utm_*`,
 `fbclid` и `gclid` отбрасываются, остальные параметры сортируются. Поэтому один
@@ -186,7 +186,7 @@ legacy `.doc` и прочие форматы доступны только дл�
 себя или на своего потомка отклоняется с `400` и откатывает транзакцию. Дедуп держит и
 уникальный частичный индекс в БД:
 `(source, source_ref) WHERE source = 'browser.clip' AND source_ref IS NOT NULL`.
-`GET /clips` отдаёт сохранённые `title`, `raw_content`, `description`, `payload`,
+`GET /clips` отдаёт сохранённые `id`, `title`, `raw_content`, `description`, `payload`,
 `tag_id` и `parent_id` — либо `404`, если клипа ещё нет.
 
 `POST /similar` принимает `{ text, limit?, exclude_id? }`: текст до 4000 символов
