@@ -4,6 +4,11 @@
   box-sizing: border-box;
 }
 
+/* Один штрих на весь набор Lucide (по умолчанию библиотека рисует 2). */
+svg.lucide {
+  stroke-width: 1.5;
+}
+
 html,
 body,
 #root {
@@ -221,11 +226,11 @@ body {
 }
 
 .graph-label__date {
-  font-size: 10px;
-  font-weight: 300;
-  color: rgba(250, 249, 245, 0.42);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(250, 249, 245, 0.5);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
   transition: color var(--duration-base) var(--ease-standard);
 }
 
@@ -261,8 +266,7 @@ body {
   gap: var(--space-1);
   font-size: var(--font-group-label-size);
   font-weight: 400;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   color: rgba(250, 249, 245, 0.55);
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
@@ -272,9 +276,10 @@ body {
 }
 
 .flat-group-label__count {
-  font-size: 10px;
-  letter-spacing: 0.02em;
-  color: rgba(250, 249, 245, 0.3);
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  color: rgba(250, 249, 245, 0.34);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Подсказка в духе SCROLL TO EXPLORE */
@@ -288,10 +293,9 @@ body {
   align-items: center;
   gap: var(--space-1);
   font-size: var(--font-group-label-size);
-  font-weight: 300;
+  font-weight: 400;
   color: rgba(250, 249, 245, 0.55);
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
+  letter-spacing: 0.06em;
   pointer-events: none;
   user-select: none;
   transform: translateX(-50%);
@@ -299,7 +303,7 @@ body {
 
 .graph-stage__scroll-hint-sub {
   color: rgba(250, 249, 245, 0.3);
-  letter-spacing: 0.18em;
+  letter-spacing: 0.03em;
 }
 
 .graph-stage__scroll-hint::after {
@@ -460,7 +464,7 @@ body {
 }
 
 .timeline__isolate[aria-pressed='true'] {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   border-color: var(--color-accent);
 }
@@ -568,7 +572,7 @@ body {
 }
 
 .timeline--panel .timeline__tick-label {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 @media (max-width: 900px) {
@@ -802,9 +806,8 @@ body {
   margin: 0 0 var(--space-2);
   font-size: var(--font-group-label-size);
   font-weight: var(--font-weight-control);
-  color: var(--color-text-muted);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  letter-spacing: 0.01em;
 }
 
 .filter-panel__hint {
@@ -1023,7 +1026,7 @@ body {
 }
 
 .filter-panel__reset:hover {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
 /* Карточка события */
@@ -1240,10 +1243,10 @@ body {
 
 .event-focus__tooltip-date {
   font-size: 14px;
-  font-weight: 300;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(250, 249, 245, 0.58);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: rgba(250, 249, 245, 0.65);
+  font-variant-numeric: tabular-nums;
 }
 
 .event-focus__card {
@@ -1307,9 +1310,9 @@ body {
 .event-focus__date {
   margin: 0;
   font-size: 14px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
+  letter-spacing: 0.01em;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .event-focus__close {
@@ -1340,15 +1343,8 @@ body {
   pointer-events: auto;
 }
 
-/* Размер меняется после входа оконной анимации, поэтому переход живёт только
-   на раскрытой карточке и не вмешивается в двухфазный вход. */
-.event-focus__card.is-revealed {
-  transition:
-    left var(--duration-base) var(--ease-standard),
-    top var(--duration-base) var(--ease-standard),
-    width var(--duration-base) var(--ease-standard),
-    height var(--duration-base) var(--ease-standard);
-}
+/* Смена размера живёт в JS как transform-FLIP (lib/windowFlip.ts), чтобы не
+   анимировать left/top/width/height у карточки. */
 
 .event-focus__body {
   flex: 1;
@@ -1445,6 +1441,8 @@ body {
 .relations--side {
   position: fixed;
   z-index: 2;
+  top: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1457,18 +1455,21 @@ body {
   border-radius: var(--radius-panel);
   box-shadow: 0 24px 64px color-mix(in srgb, var(--color-shadow) 46%, transparent);
   opacity: 0;
-  transform: translateX(-8px);
+  /* Позиция и вход — только через transform, чтобы смена размера карточки не
+     анимировала left/top. */
+  transform: translate(
+    calc(var(--relations-x, 0px) - 8px),
+    var(--relations-y, 0px)
+  );
   pointer-events: none;
   transition:
     opacity var(--duration-base) var(--ease-out),
-    transform var(--duration-base) var(--ease-out),
-    left var(--duration-base) var(--ease-standard),
-    top var(--duration-base) var(--ease-standard);
+    transform var(--duration-base) var(--ease-out);
 }
 
 .relations--side.is-shown {
   opacity: 1;
-  transform: none;
+  transform: translate(var(--relations-x, 0px), var(--relations-y, 0px));
   pointer-events: auto;
 }
 
@@ -1514,16 +1515,9 @@ body {
 }
 
 .relations__count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  padding: 0 5px;
   font-size: 11px;
-  line-height: 18px;
   color: var(--color-text-muted);
-  background: var(--color-surface-control);
-  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
 }
 
 .relations__chevron {
@@ -1575,9 +1569,7 @@ body {
   margin: 0;
   font-size: var(--font-group-label-size);
   font-weight: var(--font-weight-control);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 
 .relations__items {
@@ -1729,7 +1721,7 @@ body {
 }
 
 .link-button:hover {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
 /* Модальное окно создания события */
@@ -1974,14 +1966,9 @@ body {
 }
 
 .attachments__count {
-  min-width: 18px;
-  padding: 0 5px;
   font-size: var(--font-group-label-size);
   color: var(--color-text-muted);
-  text-align: center;
-  background: var(--color-surface-input);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
 }
 
 .attachments__grid {
@@ -2329,12 +2316,7 @@ body {
   width: min(1240px, 100%);
 }
 
-/* Смена ступени размера: окно не телепортируется, а плавно перетекает в новый бокс. */
-.modal,
-.link-preview,
-.preview {
-  transition: width var(--duration-base) var(--ease-standard);
-}
+/* Смена ступени размера тоже transform-FLIP (lib/windowFlip.ts), без width. */
 
 @keyframes preview-enter {
   from {
@@ -2526,9 +2508,7 @@ body {
 
 .link-aware__hint {
   font-size: var(--font-group-label-size);
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
 }
 
 .link-aware__links {
@@ -2573,7 +2553,7 @@ body {
   font: inherit;
   font-size: var(--font-group-label-size);
   font-weight: var(--font-weight-control);
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   cursor: pointer;
   background: none;
   border: var(--border-width) solid
@@ -2619,7 +2599,7 @@ body {
 }
 
 .description-link__anchor {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -2648,7 +2628,7 @@ body {
 
 .description-link__parse:hover,
 .description-link__parse:focus-visible {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
 }
 
@@ -2725,9 +2705,7 @@ body {
 .link-preview__site {
   margin: 0;
   font-size: var(--font-group-label-size);
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
 }
 
 .link-preview__title {
@@ -2749,7 +2727,7 @@ body {
 
 .link-preview__source {
   font-size: var(--font-group-label-size);
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -2854,7 +2832,7 @@ body {
 }
 
 .link-preview__preview:hover {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface-input));
   border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
 }
@@ -2993,7 +2971,7 @@ body {
 }
 
 .md-editor__tool[aria-pressed='true'] {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
@@ -3190,7 +3168,7 @@ body {
 }
 
 .md-content a {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   text-decoration: none;
 }
 

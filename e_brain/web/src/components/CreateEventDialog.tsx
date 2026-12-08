@@ -8,6 +8,7 @@ import type { TagSummary } from '../api/tags'
 import { formatFileSize, toDateTimeLocal } from '../lib/format'
 import { useDialogSize } from '../lib/dialogSize'
 import { useInteractionLock } from '../lib/interactionLock'
+import { useWindowFlip } from '../lib/windowFlip'
 import { LinkPreviewDialog } from './LinkPreviewDialog'
 import { SizeToggleButton } from './SizeToggleButton'
 
@@ -33,6 +34,7 @@ export function CreateEventDialog({
 }: CreateEventDialogProps) {
   useInteractionLock()
   const { size, cycle } = useDialogSize()
+  const { ref: dialogRef, capture } = useWindowFlip<HTMLDivElement>(size)
   const createTag = useCreateTag()
   const createEvent = useCreateEvent()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -186,6 +188,7 @@ export function CreateEventDialog({
         }}
       >
       <div
+        ref={dialogRef}
         className={`modal modal--size-${size}`}
         role="dialog"
         aria-modal="true"
@@ -197,7 +200,13 @@ export function CreateEventDialog({
               New event
             </h2>
             <div className="panel__actions">
-              <SizeToggleButton size={size} onCycle={cycle} />
+              <SizeToggleButton
+                size={size}
+                onCycle={() => {
+                  capture()
+                  cycle()
+                }}
+              />
               <button
                 type="button"
                 className="icon-button"
@@ -205,7 +214,7 @@ export function CreateEventDialog({
                 disabled={busy}
                 aria-label="Close"
               >
-                <X size={14} />
+                <X size={16} />
               </button>
             </div>
           </div>

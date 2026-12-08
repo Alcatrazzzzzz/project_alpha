@@ -47,7 +47,7 @@ export function FilterPanel({
       <div className="panel__header">
         <h2 className="panel__title">Filters</h2>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Close filters">
-          <X size={14} />
+          <X size={16} />
         </button>
       </div>
       {time && (

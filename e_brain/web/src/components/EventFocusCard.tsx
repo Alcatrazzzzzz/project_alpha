@@ -95,6 +95,7 @@ export function EventFocusCard({
   const [startAnchor] = useState(anchor)
   const cardRef = useRef<HTMLElement>(null)
   const initialSizeRef = useRef(size)
+  const appliedSizeRef = useRef<DialogSize | null>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLDivElement>(null)
   const animationsRef = useRef<Animation[]>([])
@@ -258,15 +259,46 @@ export function EventFocusCard({
     }
   }, [startAnchor, reduced])
 
-  // Re-frame the card after a size switch once the entrance has settled; the
-  // CSS transition on `.is-revealed` animates the move between rects. Laid out
-  // before paint so the side relation list moves in the same frame.
+  // Re-frame the card after a size switch once the entrance has settled. The
+  // size change is a transform-FLIP around the card's center, so left/top and
+  // width/height are set instantly and never transitioned. Laid out before
+  // paint so the side relation list moves in the same frame.
   useLayoutEffect(() => {
     const card = cardRef.current
     if (!card || !revealed) {
       return
     }
+    const from = card.getBoundingClientRect()
+    const changed = appliedSizeRef.current !== null && appliedSizeRef.current !== size
+    appliedSizeRef.current = size
     applyRect(card, finalCardRect(size))
+    if (
+      !changed ||
+      !from.width ||
+      !from.height ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return
+    }
+    const to = card.getBoundingClientRect()
+    if (!to.width || !to.height) {
+      return
+    }
+    const sx = from.width / to.width
+    const sy = from.height / to.height
+    if (Math.abs(sx - 1) < 0.001 && Math.abs(sy - 1) < 0.001) {
+      return
+    }
+    // The entrance scales from the header slot (16px origin); a size change
+    // scales from the center so the centered rect maps exactly.
+    card.style.transformOrigin = 'center'
+    const animation = card.animate(
+      [{ transform: `scale(${sx}, ${sy})` }, { transform: 'scale(1, 1)' }],
+      { duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    )
+    animation.onfinish = () => {
+      card.style.transformOrigin = ''
+    }
   }, [size, revealed])
 
   // Closing: the window fades back out, then the label retracts to its node.
@@ -442,7 +474,7 @@ export function EventFocusCard({
           onClick={onClose}
           aria-label="Close details"
         >
-          <X size={14} />
+          <X size={16} />
         </button>
 
         <SizeToggleButton

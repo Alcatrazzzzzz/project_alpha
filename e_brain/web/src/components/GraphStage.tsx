@@ -363,7 +363,7 @@ export function GraphStage() {
               className="stage-button stage-button--primary graph-stage__empty-action"
               onClick={() => setCreateOpen(true)}
             >
-              <Plus size={14} />
+              <Plus size={16} />
               New event
             </button>
           }
@@ -457,7 +457,7 @@ export function GraphStage() {
               title="Timeline view"
               onClick={() => selectDisplayMode('timeline')}
             >
-              <Clock size={14} />
+              <Clock size={16} />
               <span className="stage-segmented__label">Timeline</span>
             </button>
             <button
@@ -467,7 +467,7 @@ export function GraphStage() {
               title="Grouped map view"
               onClick={() => selectDisplayMode('flat')}
             >
-              <MapIcon size={14} />
+              <MapIcon size={16} />
               <span className="stage-segmented__label">Groups</span>
             </button>
           </div>
@@ -498,7 +498,7 @@ export function GraphStage() {
             aria-controls="tag-filters"
             onClick={() => setFiltersOpen((open) => !open)}
           >
-            <SlidersHorizontal size={14} />
+            <SlidersHorizontal size={16} />
             Filters
           </button>
         </div>
@@ -510,7 +510,7 @@ export function GraphStage() {
             title="Zoom out"
             onClick={() => graphControls.current?.zoom(1.25)}
           >
-            <Minus size={14} />
+            <Minus size={16} />
           </button>
           <button
             type="button"
@@ -519,7 +519,7 @@ export function GraphStage() {
             title="Zoom in"
             onClick={() => graphControls.current?.zoom(0.8)}
           >
-            <Plus size={14} />
+            <Plus size={16} />
           </button>
           <button
             type="button"
@@ -528,7 +528,7 @@ export function GraphStage() {
             title="Fit graph"
             onClick={() => graphControls.current?.fit()}
           >
-            <Focus size={14} />
+            <Focus size={16} />
           </button>
         </div>
         <div className="stage-controls stage-controls--right">
@@ -540,7 +540,7 @@ export function GraphStage() {
               setCreateOpen(true)
             }}
           >
-            <Plus size={14} />
+            <Plus size={16} />
             New event
           </button>
         </div>

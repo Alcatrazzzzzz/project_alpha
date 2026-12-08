@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { GraphNode } from '../api/graph'
 import type { RelatedNodes } from '../graph/relations'
 import { formatEventDay } from '../lib/format'
@@ -45,7 +46,12 @@ export function RelatedNodesMenu({
         className={`relations relations--side${visible ? ' is-shown' : ''}${
           closing ? ' is-closing' : ''
         }`}
-        style={{ left, top }}
+        style={
+          {
+            '--relations-x': `${left ?? 0}px`,
+            '--relations-y': `${top ?? 0}px`,
+          } as CSSProperties
+        }
         aria-label="Related events"
       >
         <RelatedList related={related} onPick={onPick} disabled={closing} />
@@ -64,7 +70,7 @@ export function RelatedNodesMenu({
       >
         <span className="relations__toggle-label">Related events</span>
         <span className="relations__count">{total}</span>
-        <ChevronDown size={14} className="relations__chevron" aria-hidden="true" />
+        <ChevronDown size={16} className="relations__chevron" aria-hidden="true" />
       </button>
       <div id={contentId} className="relations__drawer">
         <div className="relations__drawer-inner">

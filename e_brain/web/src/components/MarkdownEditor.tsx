@@ -301,7 +301,7 @@ export function MarkdownEditor({
             disabled={toolsDisabled}
             onClick={() => runCommand(() => void editor?.chain().focus().toggleBold().run())}
           >
-            <Bold size={15} aria-hidden="true" />
+            <Bold size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Italic"
@@ -309,7 +309,7 @@ export function MarkdownEditor({
             disabled={toolsDisabled}
             onClick={() => runCommand(() => void editor?.chain().focus().toggleItalic().run())}
           >
-            <Italic size={15} aria-hidden="true" />
+            <Italic size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Strikethrough"
@@ -317,7 +317,7 @@ export function MarkdownEditor({
             disabled={toolsDisabled}
             onClick={() => runCommand(() => void editor?.chain().focus().toggleStrike().run())}
           >
-            <Strikethrough size={15} aria-hidden="true" />
+            <Strikethrough size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Inline code"
@@ -325,7 +325,7 @@ export function MarkdownEditor({
             disabled={toolsDisabled}
             onClick={() => runCommand(() => void editor?.chain().focus().toggleCode().run())}
           >
-            <Code size={15} aria-hidden="true" />
+            <Code size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Code block"
@@ -333,7 +333,7 @@ export function MarkdownEditor({
             disabled={toolsDisabled}
             onClick={() => runCommand(() => void editor?.chain().focus().toggleCodeBlock().run())}
           >
-            <SquareCode size={15} aria-hidden="true" />
+            <SquareCode size={16} aria-hidden="true" />
           </ToolButton>
         </div>
 
@@ -346,7 +346,7 @@ export function MarkdownEditor({
               runCommand(() => void editor?.chain().focus().toggleHeading({ level: 1 }).run())
             }
           >
-            <Heading1 size={15} aria-hidden="true" />
+            <Heading1 size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Heading 2"
@@ -356,7 +356,7 @@ export function MarkdownEditor({
               runCommand(() => void editor?.chain().focus().toggleHeading({ level: 2 }).run())
             }
           >
-            <Heading2 size={15} aria-hidden="true" />
+            <Heading2 size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Heading 3"
@@ -366,7 +366,7 @@ export function MarkdownEditor({
               runCommand(() => void editor?.chain().focus().toggleHeading({ level: 3 }).run())
             }
           >
-            <Heading3 size={15} aria-hidden="true" />
+            <Heading3 size={16} aria-hidden="true" />
           </ToolButton>
         </div>
 
@@ -377,7 +377,7 @@ export function MarkdownEditor({
             disabled={toolsDisabled}
             onClick={() => runCommand(() => void editor?.chain().focus().toggleBulletList().run())}
           >
-            <List size={15} aria-hidden="true" />
+            <List size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Numbered list"
@@ -385,7 +385,7 @@ export function MarkdownEditor({
             disabled={toolsDisabled}
             onClick={() => runCommand(() => void editor?.chain().focus().toggleOrderedList().run())}
           >
-            <ListOrdered size={15} aria-hidden="true" />
+            <ListOrdered size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Quote"
@@ -393,7 +393,7 @@ export function MarkdownEditor({
             disabled={toolsDisabled}
             onClick={() => runCommand(() => void editor?.chain().focus().toggleBlockquote().run())}
           >
-            <TextQuote size={15} aria-hidden="true" />
+            <TextQuote size={16} aria-hidden="true" />
           </ToolButton>
           <ToolButton
             label="Link"
@@ -402,7 +402,7 @@ export function MarkdownEditor({
             expanded={linkOpen}
             onClick={openLink}
           >
-            <Link2 size={15} aria-hidden="true" />
+            <Link2 size={16} aria-hidden="true" />
           </ToolButton>
         </div>
 

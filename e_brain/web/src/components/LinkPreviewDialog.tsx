@@ -14,6 +14,7 @@ import {
   candidatePreviewKind,
 } from '../lib/linkPreview'
 import { useDialogSize } from '../lib/dialogSize'
+import { useWindowFlip } from '../lib/windowFlip'
 import { LinkFilePreviewDialog } from './LinkFilePreviewDialog'
 import { SizeToggleButton } from './SizeToggleButton'
 
@@ -39,6 +40,7 @@ export function LinkPreviewDialog({
 }: LinkPreviewDialogProps) {
   useInteractionLock()
   const { size, cycle } = useDialogSize()
+  const { ref: dialogRef, capture } = useWindowFlip<HTMLDivElement>(size)
   const preview = useQuery({
     queryKey: ['link-preview', sourceUrl],
     queryFn: ({ signal }) => previewLink(sourceUrl, signal),
@@ -121,6 +123,7 @@ export function LinkPreviewDialog({
         }}
       >
       <div
+        ref={dialogRef}
         className={`modal link-preview modal--size-${size}`}
         role="dialog"
         aria-modal="true"
@@ -131,7 +134,13 @@ export function LinkPreviewDialog({
             Import from link
           </h2>
           <div className="panel__actions">
-            <SizeToggleButton size={size} onCycle={cycle} />
+            <SizeToggleButton
+              size={size}
+              onCycle={() => {
+                capture()
+                cycle()
+              }}
+            />
             <button
               type="button"
               className="icon-button"
@@ -139,7 +148,7 @@ export function LinkPreviewDialog({
               disabled={importing}
               aria-label="Close"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         </div>
@@ -249,9 +258,9 @@ export function LinkPreviewDialog({
                               aria-label={`Preview ${candidateLabel(file)}`}
                             >
                               {previewKind === 'audio' ? (
-                                <Play size={14} aria-hidden="true" />
+                                <Play size={16} aria-hidden="true" />
                               ) : (
-                                <Eye size={14} aria-hidden="true" />
+                                <Eye size={16} aria-hidden="true" />
                               )}
                             </button>
                           )}

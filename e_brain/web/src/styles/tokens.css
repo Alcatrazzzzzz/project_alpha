@@ -33,6 +33,9 @@
 
   /* Акцент и статусы */
   --color-accent: #d97757;
+  /* Акцент как текст/ссылка на светлой поверхности: #d97757 даёт 2.9:1,
+     этот тон — 4.7:1. Заливки и точки продолжают брать --color-accent. */
+  --color-accent-ink: #b4532f;
   --color-danger: #a8452c;
   --color-code-bg: #eef2f8;
 
@@ -127,6 +130,8 @@
   --color-border-neutral: #313130;
 
   --color-accent: #d97757;
+  /* На тёмной теме акцент уже читается как текст — ink совпадает с акцентом. */
+  --color-accent-ink: #d97757;
   --color-danger: #e08a72;
   --color-code-bg: #141f2d;
 

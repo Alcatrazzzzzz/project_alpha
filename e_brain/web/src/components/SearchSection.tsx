@@ -32,7 +32,7 @@ export function SearchSection({
   return (
     <>
       <div className="search-field">
-        <Search size={14} className="search-field__icon" aria-hidden="true" />
+        <Search size={16} className="search-field__icon" aria-hidden="true" />
         <input
           type="search"
           value={query}
@@ -53,7 +53,7 @@ export function SearchSection({
             onClick={onClear}
             aria-label="Clear search"
           >
-            <X size={13} />
+            <X size={16} />
           </button>
         )}
       </div>

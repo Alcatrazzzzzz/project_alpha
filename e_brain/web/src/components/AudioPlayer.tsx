@@ -143,7 +143,7 @@ export function AudioPlayer({
 
           <div className="audio-player__footer">
             <span className="audio-player__volume">
-              <Volume2 size={14} aria-hidden="true" />
+              <Volume2 size={16} aria-hidden="true" />
               <input
                 type="range"
                 min={0}

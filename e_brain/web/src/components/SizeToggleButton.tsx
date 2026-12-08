@@ -24,7 +24,7 @@ export function SizeToggleButton({ size, onCycle, className }: SizeToggleButtonP
       onClick={onCycle}
       aria-label={`Window size: ${SIZE_LABELS[size]}. Switch to ${SIZE_LABELS[next]}`}
     >
-      {size === 'max' ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+      {size === 'max' ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
     </button>
   )
 }

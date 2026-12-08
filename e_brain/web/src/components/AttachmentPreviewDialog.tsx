@@ -6,6 +6,7 @@ import { previewKind, type AttachmentPreviewKind } from '../lib/attachmentPrevie
 import { useDialogSize } from '../lib/dialogSize'
 import { formatFileSize } from '../lib/format'
 import { useInteractionLock } from '../lib/interactionLock'
+import { useWindowFlip } from '../lib/windowFlip'
 import { AudioPlayer } from './AudioPlayer'
 import { SizeToggleButton } from './SizeToggleButton'
 
@@ -37,6 +38,7 @@ export function AttachmentPreviewDialog({
 }: AttachmentPreviewDialogProps) {
   useInteractionLock()
   const { size, cycle } = useDialogSize()
+  const { ref: dialogRef, capture } = useWindowFlip<HTMLDivElement>(size)
   const attachment = attachments[index]
   const kind = previewKind(attachment)
   const count = attachments.length
@@ -84,6 +86,7 @@ export function AttachmentPreviewDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className={`preview preview--size-${size}`}
         role="dialog"
         aria-modal="true"
@@ -99,7 +102,13 @@ export function AttachmentPreviewDialog({
             </p>
           </div>
           <div className="preview__actions">
-            <SizeToggleButton size={size} onCycle={cycle} />
+            <SizeToggleButton
+              size={size}
+              onCycle={() => {
+                capture()
+                cycle()
+              }}
+            />
             <button
               type="button"
               className="icon-button"
@@ -107,7 +116,7 @@ export function AttachmentPreviewDialog({
               aria-label="Close preview"
               autoFocus
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         </div>
@@ -312,7 +321,7 @@ function DownloadPreview({ eventId, attachment }: BodyProps) {
         <span className="preview__status">Download is unavailable.</span>
       ) : (
         <a className="button button--primary" href={url.data.url} download={attachment.file_name}>
-          <Download size={14} aria-hidden="true" />
+          <Download size={16} aria-hidden="true" />
           Download
         </a>
       )}

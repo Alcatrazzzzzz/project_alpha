@@ -458,6 +458,8 @@ export function GraphCanvas({
     let hoveredId: string | null = null
     /** Hover forced while the camera flies to a search result. */
     let forcedHoverId: string | null = null
+    /** Target of the forced hover whose white wave has actually started. */
+    let forcedWaveId: string | null = null
     /** True from the moment a search pick arrives until the card closes. */
     let focusLocked = false
     let wave: { startedAt: number; entries: WaveEntry[] } | null = null
@@ -531,6 +533,9 @@ export function GraphCanvas({
     /** Starts the white wave from the hovered node down through its descendants. */
     const startWave = (nodeId: string) => {
       fade = null
+      // Drop any wave still spreading from the previous node; an empty plan for
+      // the new target must not leave it running on the old node's links.
+      wave = null
       linkMaterial.uniforms.uFillStrength.value = 1
       resetFills()
 
@@ -1137,15 +1142,23 @@ export function GraphCanvas({
         return false
       }
       const already = forcedHoverId === id
+      const dimmed = dimmedRef.current.has(id)
       focusLocked = true
       forcedHoverId = id
       hoveredId = id
       if (!already) {
-        if (dimmedRef.current.has(id)) {
+        if (dimmed) {
           startFade()
+          forcedWaveId = null
         } else {
           startWave(id)
+          forcedWaveId = id
         }
+      } else if (!dimmed && forcedWaveId !== id) {
+        // The target was dimmed when first highlighted, so only the fade ran.
+        // The graph has revealed it since (filter cleared) — start the wave now.
+        startWave(id)
+        forcedWaveId = id
       }
 
       return true
@@ -1203,6 +1216,7 @@ export function GraphCanvas({
           focusLocked = false
           if (forcedHoverId !== null) {
             forcedHoverId = null
+            forcedWaveId = null
             hoveredId = null
             startFade()
           }
@@ -1314,6 +1328,7 @@ export function GraphCanvas({
         flight = null
         focusLocked = false
         forcedHoverId = null
+        forcedWaveId = null
         hoveredId = hit.id
         if (dimmedRef.current.has(hit.id)) {
           startFade()
@@ -1515,6 +1530,7 @@ export function GraphCanvas({
       labelLayer.replaceChildren()
       hoveredId = null
       forcedHoverId = null
+      forcedWaveId = null
       focusLocked = false
     }
     resetObjectsRef.current = resetObjects

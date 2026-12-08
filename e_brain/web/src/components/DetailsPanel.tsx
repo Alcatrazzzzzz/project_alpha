@@ -44,7 +44,7 @@ export function DetailsPanel({
       <div className="panel__header">
         <h2 className="panel__title">Event</h2>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Close details">
-          <X size={14} />
+          <X size={16} />
         </button>
       </div>
       <RelatedNodesMenu variant="inline" related={related} onPick={onNavigate} />
@@ -178,7 +178,7 @@ export function EventDetailsContent({
               onClick={startDescriptionEdit}
               aria-label="Edit description"
             >
-              <Pencil size={14} />
+              <Pencil size={16} />
             </button>
           </div>
           <Suspense

@@ -83,7 +83,7 @@ export function LinkFilePreviewDialog({
             aria-label="Close preview"
             autoFocus
           >
-            <X size={14} />
+            <X size={16} />
           </button>
         </div>
 
@@ -156,7 +156,7 @@ function PreviewFallback({ url }: { url: string }) {
         target="_blank"
         rel="noreferrer noopener"
       >
-        <Download size={14} aria-hidden="true" />
+        <Download size={16} aria-hidden="true" />
         Open file
       </a>
     </div>
